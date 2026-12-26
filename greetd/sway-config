@@ -4,10 +4,8 @@
 # Set wallpaper
 output * bg /etc/greetd/wallpaper.png fill
 
-# Launch gtkgreet and exit sway when done.
-# -c runs sway-session rather than bare sway so the session gets XDG_CURRENT_DESKTOP
-# and its log goes to `journalctl -t sway` (see greetd/sway-session.sh).
-exec "gtkgreet -l -c /usr/local/bin/sway-session -s /etc/greetd/gtkgreet.css; swaymsg exit"
+# Show the login prompt and exit sway when done (see greeter-prompt.sh).
+exec /usr/local/bin/greeter-prompt
 
 # Disable everything unnecessary
 xwayland disable

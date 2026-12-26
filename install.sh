@@ -619,6 +619,13 @@ sudo cp greetd/config.toml greetd/sway-config greetd/gtkgreet.css greetd/wallpap
 # are baked into config files, so they must not depend on the username.
 sudo install -m 0755 greetd/sway-session.sh /usr/local/bin/sway-session
 sudo install -m 0755 greetd/greetd-wait-display.sh /usr/local/bin/greetd-wait-display
+sudo install -m 0755 greetd/greeter-prompt.sh /usr/local/bin/greeter-prompt
+
+# Suspend from the login screen: the lid monitor and idle timer are user services and
+# do not run there. It is root's copy of real-suspend, so not the one in ~/.local/bin.
+sudo install -m 0755 greetd/greeter-power.sh /usr/local/bin/greeter-power
+sudo install -m 0755 bin/real-suspend /usr/local/bin/real-suspend
+sudo install -m 0644 greetd/greeter-power.service /etc/systemd/system/greeter-power.service
 
 # Drop-in that stops a fast-failing greeter (lid closed at boot -> no output) from
 # tripping greetd's start limit and killing the login screen for the whole boot.
@@ -841,6 +848,9 @@ phase "Phase 10: System configuration"
 info "Enabling services..."
 sudo systemctl enable --now seatd
 sudo systemctl enable greetd
+# On an upgrade, restart picks up the new script. With a user logged in it only waits.
+sudo systemctl enable greeter-power.service
+sudo systemctl restart greeter-power.service
 sudo systemctl set-default graphical.target
 sudo systemctl mask --now power-profiles-daemon 2>/dev/null || true
 success "Services configured"

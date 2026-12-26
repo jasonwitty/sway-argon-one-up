@@ -3,6 +3,7 @@
 #
 # Usage: real-suspend          lock, then suspend (exit 1 if not supported)
 #        real-suspend --check  exit 0 if real suspend is supported, else 1
+#        real-suspend --no-lock  suspend without locking (login screen: nothing to lock)
 #
 # The Pi 5 / CM5 needs kernel >= 6.18.66 and bootloader >= 2026-12-02. Callers
 # fall back to the soft suspend in bin/lid-suspend when this exits 1.
@@ -24,6 +25,7 @@ supported() {
 
 supported || exit 1
 [ "${1:-}" = "--check" ] && exit 0
+[ "${1:-}" = "--no-lock" ] && exec systemctl suspend --check-inhibitors=yes
 
 # Always lock, even with idle-toggle off (which stops swayidle, and with it the
 # before-sleep lock). -f returns once the screen is locked.

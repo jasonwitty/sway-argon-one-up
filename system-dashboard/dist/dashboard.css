@@ -72,7 +72,7 @@ header .title {
 .card {
   background: var(--surface-0);
   border-radius: 12px;
-  padding: 12px 16px;
+  padding: 10px 16px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -285,3 +285,25 @@ header .title {
   height: 12px;
   border-radius: 50%;
 }
+
+/* Idle sleep timer: − value + */
+.card.sleep .icon { color: var(--idle); }
+.card.sleep.off .icon { color: var(--trackpad-off); }
+.card.sleep .value {
+  min-width: 62px;
+  text-align: center;
+}
+.step {
+  width: 24px;
+  height: 22px;
+  border: none;
+  border-radius: 7px;
+  background: var(--surface-1);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+.step:hover:not(:disabled) { background: var(--accent); color: var(--surface-0); }
+.step:disabled { opacity: 0.35; cursor: default; }

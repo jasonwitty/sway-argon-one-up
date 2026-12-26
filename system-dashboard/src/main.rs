@@ -11,6 +11,7 @@ mod brightness;
 mod fan;
 mod idle;
 mod power;
+mod sleep;
 mod theme;
 mod trackpad;
 mod volume;
@@ -29,6 +30,7 @@ struct Snapshot {
     brightness: brightness::BrightnessState,
     volume: volume::VolumeState,
     trackpad: trackpad::TrackpadState,
+    sleep: sleep::SleepState,
 }
 
 #[tauri::command]
@@ -44,6 +46,7 @@ fn snapshot() -> Snapshot {
         brightness: brightness::read(),
         volume: volume::read(),
         trackpad: trackpad::read(),
+        sleep: sleep::read(),
     }
 }
 
@@ -80,6 +83,11 @@ fn open_fan_picker() -> Result<(), String> {
 #[tauri::command]
 fn toggle_touchpad_dwt() -> Result<(), String> {
     trackpad::toggle()
+}
+
+#[tauri::command]
+fn set_sleep_minutes(minutes: u16) -> Result<(), String> {
+    sleep::set(minutes)
 }
 
 /// Detect whether we're running under a tiling window manager. Used to
@@ -156,7 +164,8 @@ fn main() {
             open_fan_picker,
             toggle_touchpad_dwt,
             set_brightness,
-            set_volume
+            set_volume,
+            set_sleep_minutes
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

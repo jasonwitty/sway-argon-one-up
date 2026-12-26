@@ -1,15 +1,20 @@
 #!/bin/bash
 # Toggle screen lock/idle behavior between three modes:
 #   on     — swayidle runs normally (lock at 5min, display off at 10min)
-#   off    — swayidle killed, no locking
+#   off    — swayidle killed, no locking (and no idle sleep)
 #   claude — auto-inhibit while Claude Code is actively working
 #
-# Usage: idle-toggle status | cycle | on | off | claude
+# In every mode where swayidle runs, bin/idle-sleep adds real suspend after its
+# own configurable delay, on battery only.
+#
+# Usage: idle-toggle status | cycle | on | off | claude | reload
 
 STATE_FILE="/tmp/.idle-toggle-mode"
 WATCHER_PID="/tmp/.idle-toggle-watcher.pid"
 CLAUDE_STATE="/tmp/.idle-toggle-claude-active"
 WATCHER_SERVICE="idle-toggle-watcher.service"
+
+BIN="$(dirname "$(readlink -f "$0")")"
 
 SWAYIDLE_CMD=(swayidle -w
     timeout 300 'swaylock -f'
@@ -50,14 +55,22 @@ stop_watcher() {
 }
 
 start_swayidle() {
+    local cmd=("${SWAYIDLE_CMD[@]}") minutes
+    "$BIN/idle-sleep" cancel
     pkill -x swayidle 2>/dev/null
     sleep 0.2
-    "${SWAYIDLE_CMD[@]}" &
+    minutes=$("$BIN/idle-sleep" get)
+    if [ "${minutes:-0}" -gt 0 ] && "$BIN/real-suspend" --check; then
+        cmd+=(timeout $((minutes * 60)) "$BIN/idle-sleep arm" resume "$BIN/idle-sleep cancel")
+    fi
+    # Detached from our stdout: a caller reading it would otherwise wait forever.
+    "${cmd[@]}" >/dev/null 2>&1 &
     disown
 }
 
 stop_swayidle() {
     pkill -x swayidle 2>/dev/null
+    "$BIN/idle-sleep" cancel
 }
 
 # Check if Claude Code is actively working by sampling CPU time of its
@@ -195,9 +208,11 @@ case "${1:-}" in
     on)           do_set on ;;
     off)          do_set off ;;
     claude)       do_set claude ;;
+    # Settings changed: restart swayidle, but only if it is meant to be running.
+    reload)       if pgrep -x swayidle >/dev/null; then start_swayidle; fi ;;
     run-watcher)  run_watcher ;;
     *)
-        echo "Usage: idle-toggle {status|cycle|on|off|claude}"
+        echo "Usage: idle-toggle {status|cycle|on|off|claude|reload}"
         echo "Current mode: $(get_mode)"
         ;;
 esac

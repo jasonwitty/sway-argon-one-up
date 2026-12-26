@@ -71,6 +71,7 @@ async function refresh() {
     renderFan(s.fan);
     renderBrightness(s.brightness);
     renderVolume(s.volume);
+    renderSleep(s.sleep);
     renderTrackpad(s.trackpad);
   } catch (e) {
     console.error("snapshot failed", e);
@@ -275,22 +276,72 @@ function renderVolume(v) {
         : "\u{F057E}"; // volume-high
 }
 
+// Choices for the idle sleep timer, in minutes. "Never" sits at the long end.
+const SLEEP_STEPS = [5, 10, 15, 20, 30, 45, 60, 90, 120, 0];
+let sleepMinutes = null;
+let sleepPending = null;
+
+function sleepLabel(minutes) {
+  if (minutes === 0) return "Never";
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h}h ${m}m` : `${h} h`;
+}
+
+// Position on the scale; a hand-edited value lands on the nearest step above.
+function sleepIndex(minutes) {
+  const exact = SLEEP_STEPS.indexOf(minutes);
+  if (exact !== -1) return exact;
+  const above = SLEEP_STEPS.findIndex((s) => s > minutes);
+  return above === -1 ? SLEEP_STEPS.length - 1 : above;
+}
+
+function renderSleep(s) {
+  // Don't overwrite a choice that has not been saved yet.
+  if (sleepPending === null) sleepMinutes = s.minutes;
+  const i = sleepIndex(sleepMinutes);
+  const card = document.getElementById("card-sleep");
+  card.classList.toggle("off", !s.supported || sleepMinutes === 0);
+  document.getElementById("sleep-value").textContent = s.supported
+    ? sleepLabel(sleepMinutes)
+    : "Unsupported";
+  document.getElementById("sleep-less").disabled = !s.supported || i === 0;
+  document.getElementById("sleep-more").disabled =
+    !s.supported || i === SLEEP_STEPS.length - 1;
+}
+
+function stepSleep(direction) {
+  if (sleepMinutes === null) return;
+  const last = SLEEP_STEPS.length - 1;
+  const i = Math.min(last, Math.max(0, sleepIndex(sleepMinutes) + direction));
+  sleepMinutes = SLEEP_STEPS[i];
+  // Save once the clicking stops: each save restarts swayidle.
+  if (sleepPending) clearTimeout(sleepPending);
+  const mine = setTimeout(() => {
+    invoke("set_sleep_minutes", { minutes: sleepMinutes })
+      .catch((e) => console.error("set_sleep_minutes failed", e))
+      .finally(() => {
+        // Unless it was clicked again while this save was running.
+        if (sleepPending === mine) sleepPending = null;
+        refresh();
+      });
+  }, 600);
+  sleepPending = mine;
+  renderSleep({ supported: true, minutes: sleepMinutes });
+}
+
 function renderTrackpad(t) {
   const card = document.getElementById("card-trackpad");
   const sw = document.getElementById("trackpad-switch");
   const value = document.getElementById("trackpad-value");
-  const sub = document.getElementById("trackpad-sub");
   card.classList.toggle("on", t.active);
   card.classList.toggle("off", !t.active);
   // Don't fight the user mid-toggle — if they just clicked the switch, the
   // optimistic state is reflected in `dataset.pending` until the next poll.
   if (sw.dataset.pending !== "1") sw.checked = t.active;
-  value.textContent = t.active ? "On" : "Off";
-  sub.textContent = t.guard
-    ? "trackpad-guard daemon in use (touchpad-mode native to switch)"
-    : t.active
-      ? "Paused while you type"
-      : "Stays live while you type";
+  // The older trackpad-guard daemon in use instead of libinput: say so.
+  value.textContent = t.guard ? "Daemon" : t.active ? "On" : "Off";
 }
 
 // While the user is dragging the slider, don't fight them by overwriting
@@ -343,6 +394,9 @@ document.querySelectorAll(".clickable").forEach((card) => {
 
 bindSlider("brightness-slider", "set_brightness");
 bindSlider("volume-slider", "set_volume");
+
+document.getElementById("sleep-less").addEventListener("click", () => stepSleep(-1));
+document.getElementById("sleep-more").addEventListener("click", () => stepSleep(1));
 
 (function bindTrackpadSwitch() {
   const sw = document.getElementById("trackpad-switch");

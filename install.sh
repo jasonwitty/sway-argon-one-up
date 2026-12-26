@@ -915,6 +915,14 @@ systemctl --user enable power-button-guard.service 2>/dev/null || true
 systemctl --user try-restart power-button-guard.service 2>/dev/null || true
 success "Power button confirm prompt installed"
 
+# Real suspend (bin/real-suspend) resumes with no display if the lid was opened
+# while asleep; this root hook makes the kernel look for the panel again.
+# Harmless where the kernel or bootloader cannot suspend: it never runs.
+info "Installing the display re-detect hook for suspend..."
+sudo install -D -o root -g root -m 0755 "$REPO_DIR/systemd/system-sleep/redetect-displays" \
+    /usr/lib/systemd/system-sleep/redetect-displays
+success "Suspend display hook installed"
+
 # Set fish as default shell
 info "Setting fish as default shell..."
 sudo chsh -s /usr/bin/fish "$USER"

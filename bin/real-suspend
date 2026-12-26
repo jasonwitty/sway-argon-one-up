@@ -29,9 +29,17 @@ supported || exit 1
 # before-sleep lock). -f returns once the screen is locked.
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
+# In its own scope: this script runs inside other units (idle-sleep-wait, the lid
+# monitor), and stopping one of those would otherwise kill swaylock and leave
+# the session locked with nothing to unlock it.
+lock() {
+    timeout 5 systemd-run --user --scope --quiet --collect swaylock -f ||
+        pgrep -x swaylock >/dev/null || timeout 5 swaylock -f
+}
+
 if pgrep -x swaylock >/dev/null; then
     echo "real-suspend: already locked"
-elif timeout 5 swaylock -f; then
+elif lock; then
     echo "real-suspend: locked"
 else
     echo "real-suspend: swaylock FAILED ($?), suspending anyway" >&2

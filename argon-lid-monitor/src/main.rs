@@ -17,6 +17,11 @@ const LID_LINE: u32 = 27;
 /// across its threshold, then act on where the line actually settled.
 const DEBOUNCE: Duration = Duration::from_millis(100);
 
+/// How often to compare the lid with the last action when no edge arrives. In
+/// suspend-to-RAM the GPIO block (RP1) is off, so opening the lid then produces
+/// no edge; without this the next close would look like a repeat and be skipped.
+const RECHECK: Duration = Duration::from_secs(2);
+
 /// The lid-suspend action for a line level: the sensor pulls the line low
 /// when the lid is closed (a falling edge is a close).
 fn action_for_level(level: Value) -> &'static str {
@@ -31,6 +36,12 @@ fn action_for_level(level: Value) -> &'static str {
 /// that queued up while lid-suspend was running) does nothing.
 fn should_run(last: Option<&'static str>, settled: &'static str) -> bool {
     last != Some(settled)
+}
+
+/// Whether the lid has moved with no edge to say so. False before the first
+/// action: the starting position alone never triggers anything.
+fn missed_edge(last: Option<&'static str>, current: &'static str) -> bool {
+    last.is_some() && should_run(last, current)
 }
 
 fn run_lid_suspend(action: &str) {
@@ -74,35 +85,60 @@ fn main() {
     let mut last_action: Option<&'static str> = None;
 
     loop {
-        match req.read_edge_event() {
-            Ok(event) => {
-                // Let the sensor settle, then throw away every edge that
-                // arrived meanwhile. The kernel queues them; without the drain
-                // a chattering close replayed as close/open/close, each one a
-                // full lid-suspend run.
-                std::thread::sleep(DEBOUNCE);
-                while matches!(req.has_edge_event(), Ok(true)) {
-                    if req.read_edge_event().is_err() {
-                        break;
+        match req.wait_edge_event(RECHECK) {
+            Ok(true) => match req.read_edge_event() {
+                Ok(event) => {
+                    // Let the sensor settle, then throw away every edge that
+                    // arrived meanwhile. The kernel queues them; without the
+                    // drain a chattering close replayed as close/open/close,
+                    // each one a full lid-suspend run.
+                    std::thread::sleep(DEBOUNCE);
+                    while matches!(req.has_edge_event(), Ok(true)) {
+                        if req.read_edge_event().is_err() {
+                            break;
+                        }
+                    }
+                    // Act on the level the line settled at, not on the edge
+                    // that woke us: after a bounce the two can differ. Fall
+                    // back to the edge if the level cannot be read.
+                    let action = match req.value(LID_LINE) {
+                        Ok(level) => action_for_level(level),
+                        Err(_) => match event.kind {
+                            EdgeKind::Falling => "close",
+                            EdgeKind::Rising => "open",
+                        },
+                    };
+                    if should_run(last_action, action) {
+                        run_lid_suspend(action);
+                        last_action = Some(action);
                     }
                 }
-                // Act on the level the line settled at, not on the edge that
-                // woke us: after a bounce the two can differ. Fall back to the
-                // edge if the level cannot be read.
-                let action = match req.value(LID_LINE) {
-                    Ok(level) => action_for_level(level),
-                    Err(_) => match event.kind {
-                        EdgeKind::Falling => "close",
-                        EdgeKind::Rising => "open",
-                    },
+                Err(e) => {
+                    eprintln!("argon-lid-monitor: edge read error: {e}");
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+            },
+            // No edge lately: check that the lid is where we think it is.
+            Ok(false) => {
+                let Ok(level) = req.value(LID_LINE) else {
+                    continue;
                 };
-                if should_run(last_action, action) {
+                if !missed_edge(last_action, action_for_level(level)) {
+                    continue;
+                }
+                std::thread::sleep(DEBOUNCE);
+                let Ok(level) = req.value(LID_LINE) else {
+                    continue;
+                };
+                let action = action_for_level(level);
+                if missed_edge(last_action, action) {
+                    eprintln!("argon-lid-monitor: lid moved without an edge (asleep?)");
                     run_lid_suspend(action);
                     last_action = Some(action);
                 }
             }
             Err(e) => {
-                eprintln!("argon-lid-monitor: edge read error: {e}");
+                eprintln!("argon-lid-monitor: edge wait error: {e}");
                 std::thread::sleep(Duration::from_secs(1));
             }
         }
@@ -124,5 +160,13 @@ mod tests {
         assert!(should_run(None, "close"));
         assert!(should_run(Some("open"), "close"));
         assert!(!should_run(Some("close"), "close"));
+    }
+
+    #[test]
+    fn an_open_during_suspend_is_noticed_but_startup_is_not() {
+        assert!(missed_edge(Some("close"), "open"));
+        assert!(!missed_edge(Some("close"), "close"));
+        assert!(!missed_edge(None, "close"));
+        assert!(!missed_edge(None, "open"));
     }
 }

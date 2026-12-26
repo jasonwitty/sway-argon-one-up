@@ -20,6 +20,10 @@
 # leave consistent state.
 set -u
 
+# Real suspend where supported: no flag needed, the power button wakes the
+# hardware itself. Otherwise fall through to the soft version.
+"$(dirname "$(readlink -f "$0")")/real-suspend" && exit 0
+
 FLAG="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/soft-suspended"
 : > "$FLAG"
 

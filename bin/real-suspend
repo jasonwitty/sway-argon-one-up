@@ -1,0 +1,40 @@
+#!/bin/bash
+# Lock the screen and put the machine into real suspend-to-RAM.
+#
+# Usage: real-suspend          lock, then suspend (exit 1 if not supported)
+#        real-suspend --check  exit 0 if real suspend is supported, else 1
+#
+# The Pi 5 / CM5 needs kernel >= 6.18.66 and bootloader >= 2026-12-02. Callers
+# fall back to the soft suspend in bin/lid-suspend when this exits 1.
+#
+# Wake sources: the power button and the RTC alarm. NOT the lid, keyboard or
+# trackpad: RP1, which they hang off, is powered down.
+
+supported() {
+    # Ask the bootloader, not just the kernel. A kernel with CONFIG_SUSPEND on
+    # an older bootloader still offers "mem", and using it hangs or corrupts
+    # the machine.
+    local prop=/proc/device-tree/chosen/bootloader/suspend-to-ram
+    [ -r "$prop" ] || return 1
+    [ "$(od -An -tx1 "$prop" | tr -d ' \n')" = "00000001" ] || return 1
+    # logind also says no while a bootloader update is waiting for a reboot.
+    busctl call org.freedesktop.login1 /org/freedesktop/login1 \
+        org.freedesktop.login1.Manager CanSuspend 2>/dev/null | grep -q '"yes"'
+}
+
+supported || exit 1
+[ "${1:-}" = "--check" ] && exit 0
+
+# Always lock, even with idle-toggle off (which stops swayidle, and with it the
+# before-sleep lock). -f returns once the screen is locked.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
+if pgrep -x swaylock >/dev/null; then
+    echo "real-suspend: already locked"
+elif timeout 5 swaylock -f; then
+    echo "real-suspend: locked"
+else
+    echo "real-suspend: swaylock FAILED ($?), suspending anyway" >&2
+fi
+
+exec systemctl suspend

@@ -36,6 +36,16 @@ case "$1" in
     close)
         echo "=== LID CLOSE $(date '+%Y-%m-%d %H:%M:%S') ===" >> "$LOG"
 
+        # Real suspend where the kernel and bootloader support it; the rest of this
+        # branch is the soft fallback. Nothing else is touched, so there is
+        # nothing for `open` to undo.
+        if "$(dirname "$(readlink -f "$0")")/real-suspend"; then
+            # Empty record: we blocked no radios, so `open` must unblock none.
+            : > "$RADIO_STATE"
+            log "real suspend requested"
+            exit 0
+        fi
+
         swaylock -f &
         sleep 0.5
         swaymsg "output * power off"

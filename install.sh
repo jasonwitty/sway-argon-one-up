@@ -497,6 +497,33 @@ else
     warn "Not a CM5 or no $BOOT_CONFIG — skipping external antenna selection"
 fi
 
+# Keep the NVMe drive and its PCIe link out of power-saving states.
+# Several Pi 5 owners with DRAM-less drives see the drive vanish from the bus
+# ("controller is down", root filesystem goes read-only) on kernel 6.18.65:
+# https://github.com/raspberrypi/linux/issues/7861
+# Only for machines that boot from NVMe; a value already set is left alone.
+BOOT_CMDLINE=/boot/firmware/cmdline.txt
+if [ -f "$BOOT_CMDLINE" ] && findmnt -no SOURCE / | grep -q '^/dev/nvme'; then
+    cmdline=$(head -n1 "$BOOT_CMDLINE")
+    new_cmdline="$cmdline"
+    for opt in nvme_core.default_ps_max_latency_us=0 pcie_aspm=off pcie_port_pm=off; do
+        case " $new_cmdline " in
+            *" ${opt%%=*}="*) ;;
+            *) new_cmdline="$new_cmdline $opt" ;;
+        esac
+    done
+    if [ -z "$cmdline" ]; then
+        warn "$BOOT_CMDLINE has an empty first line — leaving it alone"
+    elif [ "$new_cmdline" = "$cmdline" ]; then
+        success "NVMe stability options already set"
+    else
+        info "Adding NVMe stability options to $BOOT_CMDLINE..."
+        sudo cp "$BOOT_CMDLINE" "$BOOT_CMDLINE.bak"
+        echo "$new_cmdline" | sudo tee "$BOOT_CMDLINE" > /dev/null
+        success "NVMe stability options added (active after reboot)"
+    fi
+fi
+
 # ---------------------------------------------------------------------------
 # Phase 8: Clone repo and copy configs
 # ---------------------------------------------------------------------------

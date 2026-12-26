@@ -55,7 +55,7 @@ const POWER_LABEL = {
 
 const POWER_GLYPH = {
   performance: "\u{F140B}", // lightning-bolt
-  ondemand: "\u{F1F85}",    // gauge / balanced
+  ondemand: "\u{F029A}",    // gauge / balanced
   powersave: "\u{F032A}",   // leaf / battery-save
 };
 
@@ -71,7 +71,7 @@ async function refresh() {
     renderFan(s.fan);
     renderBrightness(s.brightness);
     renderVolume(s.volume);
-    renderSleep(s.sleep);
+    renderSleep(s.sleep, s.idle.mode !== "off");
     renderTrackpad(s.trackpad);
   } catch (e) {
     console.error("snapshot failed", e);
@@ -156,7 +156,7 @@ function renderIdle(i) {
       card.classList.add("off");
       icon.textContent = IDLE_GLYPH.off;
       value.textContent = "Disabled";
-      sub.textContent = "Screen will not auto-lock";
+      sub.textContent = "No auto-lock or idle sleep";
       break;
     case "claude":
       card.classList.add("claude");
@@ -297,18 +297,23 @@ function sleepIndex(minutes) {
   return above === -1 ? SLEEP_STEPS.length - 1 : above;
 }
 
-function renderSleep(s) {
+// Idle sleep rides on the auto-lock timer, so with auto-lock disabled the
+// machine never sleeps by itself and the control is switched off with it.
+function renderSleep(s, autoLock) {
+  const usable = s.supported && autoLock;
   // Don't overwrite a choice that has not been saved yet.
   if (sleepPending === null) sleepMinutes = s.minutes;
   const i = sleepIndex(sleepMinutes);
   const card = document.getElementById("card-sleep");
-  card.classList.toggle("off", !s.supported || sleepMinutes === 0);
-  document.getElementById("sleep-value").textContent = s.supported
-    ? sleepLabel(sleepMinutes)
-    : "Unsupported";
-  document.getElementById("sleep-less").disabled = !s.supported || i === 0;
+  card.classList.toggle("off", !usable || sleepMinutes === 0);
+  document.getElementById("sleep-value").textContent = !s.supported
+    ? "Unsupported"
+    : autoLock
+      ? sleepLabel(sleepMinutes)
+      : "Off";
+  document.getElementById("sleep-less").disabled = !usable || i === 0;
   document.getElementById("sleep-more").disabled =
-    !s.supported || i === SLEEP_STEPS.length - 1;
+    !usable || i === SLEEP_STEPS.length - 1;
 }
 
 function stepSleep(direction) {
@@ -328,7 +333,7 @@ function stepSleep(direction) {
       });
   }, 600);
   sleepPending = mine;
-  renderSleep({ supported: true, minutes: sleepMinutes });
+  renderSleep({ supported: true, minutes: sleepMinutes }, true);
 }
 
 function renderTrackpad(t) {

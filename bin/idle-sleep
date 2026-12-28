@@ -48,7 +48,13 @@ wait_and_sleep() {
         else
             echo "idle-sleep: idle on battery, suspending"
             before=$(cat /sys/power/suspend_stats/success)
-            "$BIN/real-suspend" || exit 0
+            if ! "$BIN/real-suspend"; then
+                # Refused, for example by something holding a sleep lock: try again,
+                # swayidle will not. Give up only if sleep is not supported at all.
+                "$BIN/real-suspend" --check || exit 0
+                sleep 60
+                continue
+            fi
             # `systemctl suspend` returns before the machine is down. Wait for the
             # wake, then light the display: swayidle switched it off while idle, and
             # the press that woke the hardware never reaches sway as activity.

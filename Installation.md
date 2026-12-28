@@ -83,6 +83,8 @@ After rebooting, log in and run:
 curl -fsSL https://raw.githubusercontent.com/jasonwitty/sway-argon-one-up/main/install.sh | bash
 ```
 
+> **Installing over SSH?** Keep the lid open until you have logged in on the laptop itself after the reboot. With the lid closed and nobody logged in, it goes to sleep or powers off.
+
 The installer will:
 
 1. **Run preflight checks** — verifies you're on RPi OS Lite, have internet, and enough disk space.
@@ -115,7 +117,7 @@ You'll see the login screen (gtkgreet) with a wallpaper. Enter your username and
 
 ## Upgrading
 
-To upgrade an existing install, run the installer again (same command as Step 5). A re-run:
+To upgrade an existing install, close Brave if it is open and run the installer again (same command as Step 5). A re-run:
 
 - rebuilds and reinstalls the Rust daemons and downloads the current system-dashboard, then restarts the services that were running;
 - replaces the configs and scripts with the versions from the repository. Your existing `~/.config` files for sway, waybar, wob, wofi, foot, mako, swaylock, GTK, fish, WirePlumber, Starship, file associations and the themes are first copied to `~/.config/sway-argon-backup-<date>-<time>/`. **Not backed up:** scripts in `~/.local/bin` that ship with this project, `~/.config/mpv/mpv.conf`, the panels in `~/.config/quickshell/panels` and the login screen files in `/etc/greetd`. Copy those yourself if you changed them;

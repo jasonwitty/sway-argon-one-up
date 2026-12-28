@@ -464,14 +464,6 @@ lidshutdownsecs=0
 lidaction=suspend
 EOF
 
-# Restart daemon to pick up changes
-if systemctl is-active argononed &>/dev/null; then
-    sudo systemctl restart argononed
-    success "Argon daemon restarted"
-else
-    warn "Argon daemon service not running — will start on next boot"
-fi
-
 # Select the external Wi-Fi antenna.
 # The ONE UP shell wires its antenna to the CM5 U.FL connector, but a CM5
 # defaults to its onboard PCB antenna (ANT1) unless dtparam=ant2 is set.
@@ -582,8 +574,13 @@ if [ "$INSTALL_WIDEVINE" = "y" ]; then
         warn "Widevine was selected but Brave was not — skipping (Widevine needs Brave)."
     else
         info "Enabling Widevine DRM for Brave..."
-        "$HOME/.local/bin/enable-widevine"
-        success "Widevine DRM enabled for Brave"
+        # Refuses to run while Brave is open; that must not end the installation here,
+        # with the new configs copied but none of the daemons or permissions in place.
+        if "$HOME/.local/bin/enable-widevine"; then
+            success "Widevine DRM enabled for Brave"
+        else
+            warn "Widevine was not enabled. Close Brave and run: enable-widevine"
+        fi
     fi
 fi
 
@@ -759,21 +756,21 @@ info "Downloading prebuilt system-dashboard for aarch64..."
 SD_TAG="${SD_TAG:-}"
 [ -n "$SD_TAG" ] || SD_TAG=$(curl -fsSL "https://api.github.com/repos/jasonwitty/sway-argon-one-up/releases" 2>/dev/null \
     | jq -r '[.[] | select(.tag_name | startswith("rc-system-dashboard-v"))][0].tag_name // empty' || true)  # `|| true`: a failed lookup must reach the error below, not trip `set -e`. RC-ONLY: revert the prefix to "system-dashboard-v" before merging to main
+# A failed lookup or download is not fatal: the login screen, groups and sudo rules are
+# still to come, and stopping here would leave a machine without them.
+SD_RELEASES="https://github.com/jasonwitty/sway-argon-one-up/releases"
 if [ -z "$SD_TAG" ]; then
-    error "Could not find a published system-dashboard release on GitHub."
-    error "Check https://github.com/jasonwitty/sway-argon-one-up/releases or tag a release."
-    exit 1
+    warn "Could not find a system-dashboard release — the dashboard was not installed or updated."
+    warn "Run the installer again later, or see $SD_RELEASES"
+elif ! curl -fsSL -o /tmp/system-dashboard \
+    "$SD_RELEASES/download/${SD_TAG}/system-dashboard-aarch64"; then
+    warn "Could not download system-dashboard $SD_TAG — the dashboard was not installed or updated."
+    warn "Run the installer again later, or see $SD_RELEASES"
+else
+    sudo install -m 0755 /tmp/system-dashboard /usr/local/bin/system-dashboard
+    success "system-dashboard installed ($SD_TAG)"
 fi
-info "Found release: $SD_TAG"
-if ! curl -fsSL -o /tmp/system-dashboard \
-    "https://github.com/jasonwitty/sway-argon-one-up/releases/download/${SD_TAG}/system-dashboard-aarch64"; then
-    error "Failed to download system-dashboard binary from GitHub Releases."
-    error "Check internet connectivity and try again."
-    exit 1
-fi
-sudo install -m 0755 /tmp/system-dashboard /usr/local/bin/system-dashboard
 rm -f /tmp/system-dashboard
-success "system-dashboard installed"
 
 # .desktop file so any DE / launcher can list and start it
 info "Installing system-dashboard .desktop entry..."
@@ -1010,6 +1007,14 @@ if [ -f "$HOME/.config/sway-themes/current" ]; then
     if [ -n "$SAVED_THEME" ] && [ -f "$HOME/.config/sway-themes/$SAVED_THEME" ]; then
         THEME="$SAVED_THEME"
     fi
+fi
+# Run over SSH while the desktop is up, switch-theme would stop the bar and wallpaper
+# and be unable to start them again. Borrow the session's display from systemd.
+if [ -z "${WAYLAND_DISPLAY:-}" ] && pgrep -u "$(id -u)" -x sway >/dev/null; then
+    session_env=$(systemctl --user show-environment 2>/dev/null | grep -E "^(WAYLAND_DISPLAY|SWAYSOCK)=" || true)
+    while IFS="=" read -r key value; do
+        [ -z "$key" ] || export "$key=$value"
+    done <<< "$session_env"
 fi
 info "Applying theme ($THEME)..."
 echo "$THEME" > "$HOME/.config/sway-themes/current"

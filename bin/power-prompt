@@ -8,7 +8,7 @@
 #
 # Suspend runs bin/soft-suspend, never `systemctl suspend` directly: that hangs a
 # CM5 whose kernel or bootloader cannot suspend. soft-suspend checks first and
-# It runs bin/soft-suspend, the same subsystem-by-subsystem powerdown a lid
+# otherwise does the same subsystem-by-subsystem powerdown a lid
 # close performs.
 #
 # Uses wofi rather than swaynag so it can be themed: swaynag only takes flat

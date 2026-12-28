@@ -33,11 +33,13 @@ user_present() {
     for f in "$SESSIONS"/*; do
         case "$f" in *.ref) continue ;; esac
         [ -f "$f" ] || continue
-        class="" state=""
+        class="" state="" remote=""
         while IFS='=' read -r key value; do
-            case "$key" in CLASS) class=$value ;; STATE) state=$value ;; esac
+            case "$key" in CLASS) class=$value ;; STATE) state=$value ;; REMOTE) remote=$value ;; esac
         done < "$f"
-        [[ "$class" == user* && "$state" != closing ]] && return 0
+        # closing = logged out with processes left behind. After a desktop session that
+        # is debris; over ssh it is usually a tmux or nohup job somebody wants.
+        [[ "$class" == user* && ( "$state" != closing || "$remote" == 1 ) ]] && return 0
     done
     return 1
 }
@@ -65,7 +67,7 @@ on_battery() {
 wake_display() {
     local sock
     for sock in "$GREETER_RUN"/sway-ipc.*.sock; do
-        [ -S "$sock" ] && timeout 3 swaymsg -q -s "$sock" "output * power on"
+        [ -S "$sock" ] && timeout 3 swaymsg -q -s "$sock" "output * power on" 2>/dev/null
     done
     return 0
 }

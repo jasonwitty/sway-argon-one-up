@@ -40,6 +40,16 @@
       <div class="sub" id="idle-sub">reading…</div>
     </section>
 
+    <section class="card sleep" id="card-sleep">
+      <div class="row">
+        <span class="icon">󰒲</span>
+        <span class="label">Sleep on battery</span>
+        <button class="step" id="sleep-less" aria-label="Sleep sooner">−</button>
+        <span class="value" id="sleep-value">—</span>
+        <button class="step" id="sleep-more" aria-label="Sleep later">+</button>
+      </div>
+    </section>
+
     <section class="card theme clickable" id="card-theme" data-action="open_theme_picker">
       <div class="row">
         <span class="icon">󰏘</span>
@@ -83,14 +93,13 @@
     <section class="card trackpad" id="card-trackpad">
       <div class="row">
         <span class="icon">󰌌</span>
-        <span class="label">Touchpad</span>
+        <span class="label">Trackpad guard</span>
         <span class="value" id="trackpad-value">—</span>
         <label class="switch" title="Toggle disable-while-typing (Mod+Shift+G)">
           <input type="checkbox" id="trackpad-switch" />
           <span class="switch-track"></span>
         </label>
       </div>
-      <div class="sub" id="trackpad-sub">reading…</div>
     </section>
   </main>
 

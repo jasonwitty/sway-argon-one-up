@@ -1,0 +1,17 @@
+#!/bin/sh
+# Installed to /usr/lib/systemd/system-sleep/. Runs as root around suspend.
+#
+# Closing the Argon ONE UP lid drops the internal panel's HDMI hotplug signal,
+# so sway removes the output just before the machine sleeps. If the lid is
+# opened while asleep, the kernel sends no hotplug event on resume and sway is
+# left running with no outputs: awake, but a black screen. Asking each HDMI
+# connector to detect again makes the kernel notice and tell sway.
+[ "$1" = "post" ] || exit 0
+
+for status in /sys/class/drm/card*-HDMI-A-*/status; do
+    [ -w "$status" ] || continue
+    before=$(cat "$status")
+    echo detect > "$status"
+    echo "redetect-displays: ${status%/status}: $before -> $(cat "$status")"
+done
+exit 0

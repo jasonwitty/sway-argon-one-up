@@ -8,8 +8,8 @@ Every package below is installed by the Sway Argon ONE UP installer (`install.sh
 |------|-------------|-------------------|
 | sway | Tiling Wayland compositor. The window manager and primary desktop session. | Required |
 | swaybg | Wallpaper setter for Sway. Displays the active theme wallpaper. | Required |
-| swayidle | Idle management daemon for Wayland. Handles screen lock and suspend after inactivity. | Required |
-| swaylock | Screen locker for Sway. Activated by swayidle and the lock keybinding. | Required |
+| swayidle | Idle management daemon for Wayland. Locks the screen, turns it off and, on battery with real sleep support, suspends after inactivity. | Required |
+| swaylock | Screen locker for Sway. Activated by swayidle, closing the lid, and Lock in the power menu. | Required |
 | xwayland | X11 compatibility layer for Wayland. Runs legacy X11 apps inside the Sway session. | Required |
 | waybar | Status bar for Wayland compositors. Displays workspaces, clock, battery, volume, brightness, and system info. | Required |
 | wofi | Application launcher for Wayland. Used for app launching (Mod+D), theme picker (Mod+T), and quick-prompt popups. | Required |
@@ -61,7 +61,7 @@ Every package below is installed by the Sway Argon ONE UP installer (`install.sh
 | unzip | Archive extraction utility. Used to unpack the Nerd Font zip during installation. | Required |
 | libnotify-bin | Desktop notification command-line tools (`notify-send`). Used by scripts to send notifications to mako. | Required |
 | hwinfo | Hardware information tool. Used for system diagnostics and hardware detection. | Required |
-| python3 | Python interpreter. Required by the Argon ONE UP daemon. | Required |
+| python3 | Python interpreter. Used by the brightness and power-startup scripts to talk to the display over I2C. | Required |
 | xdg-user-dirs | Tool to manage well-known user directories. Creates standard Desktop, Documents, Downloads, etc. folders. | Required |
 
 ## Screenshot / Recording
@@ -71,7 +71,7 @@ Every package below is installed by the Sway Argon ONE UP installer (`install.sh
 | grim | Screenshot utility for Wayland. Captures full-screen or region screenshots. | Required |
 | slurp | Region selector for Wayland. Lets you draw a rectangle to select a screen region for grim. | Required |
 | wl-clipboard | Wayland clipboard utilities (`wl-copy`, `wl-paste`). Copies screenshots and text to the clipboard. | Required |
-| wf-recorder | Screen recorder for Wayland. Records screen video (Mod+Shift+R). | Required |
+| wf-recorder | Screen recorder for Wayland. Records screen video (Mod+X). | Required |
 
 ## Fonts
 
@@ -108,7 +108,12 @@ Every package below is installed by the Sway Argon ONE UP installer (`install.sh
 
 | Name | Description | Required/Optional |
 |------|-------------|-------------------|
-| Argon ONE UP daemon | Vendor daemon for Argon ONE UP case hardware. Controls the fan, power button, and lid switch (installed via curl from argon40.com). | Required |
+| Argon ONE UP vendor scripts | Argon's own installer is run for its hardware setup (via curl from argon40.com), but its Python daemons are then disabled; the Rust daemons below replace them. | Required |
+| argon-lid-monitor | Rust lid-switch monitor; runs `lid-suspend` when the lid opens or closes (built from repo source). | Required |
+| argon-fan | Rust fan-control daemon with silent / normal / turbo / full modes (built from repo source). | Required |
+| power-button-guard | Rust daemon that opens the power menu on a tap of the power button; holding it for 4 seconds forces power off (built from repo source). | Required |
+| touchpad-native | libinput quirks and udev rule that make disable-while-typing work on the built-in touchpad. | Required |
+| system-dashboard | Desktop dashboard on the battery key (prebuilt binary from GitHub Releases). | Required |
 | argon-battery-rs | Rust-based battery monitor for the Argon ONE UP. Polls battery state and reports to waybar; replaces the stock Python battery thread (built from repo source). | Required |
 | socktop | SoC performance monitor. Provides real-time system-on-chip metrics (installed via apt from a custom repository). | Required |
 | socktop-agent | Background agent for socktop. Collects SoC telemetry for the socktop dashboard. | Required |
@@ -124,7 +129,8 @@ Every package below is installed by the Sway Argon ONE UP installer (`install.sh
 
 | Name | Description | Required/Optional |
 |------|-------------|-------------------|
-| Brave Browser | Privacy-focused browser with built-in ad and tracker blocking. The default browser for this setup, fully integrated with the theme switcher for live color scheme updates (installed via curl from brave.com). | Optional |
+| Brave Origin | Debloated build of Brave: same built-in ad and tracker blocking, without Rewards, Wallet, VPN, Leo AI and the other extras. The default browser for this setup, fully integrated with the theme switcher (installed via apt from Brave's repository). When upgrading you can keep regular Brave instead. | Optional |
+| Widevine (libwidevinecdm0) | DRM module for streaming services in Brave. Installed and enabled by `enable-widevine`; requires Brave. | Optional |
 | Chromium | Open-source web browser with up-to-date Wayland screen sharing patches. Fully integrated with the theme switcher; recommended if you need web-app screen sharing for Slack or Teams. | Optional |
 | webapp-manager | Linux Mint WebApps manager. Lets you pin websites as standalone desktop windows with their own icons -- useful on ARM where native apps may not be available (installed via .deb from linuxmint.com). | Optional |
 | Flatpak | Application sandboxing and distribution framework. Enables installing apps from Flathub when native ARM packages are unavailable. | Optional |

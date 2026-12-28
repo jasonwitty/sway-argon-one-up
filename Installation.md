@@ -83,6 +83,8 @@ After rebooting, log in and run:
 curl -fsSL https://raw.githubusercontent.com/jasonwitty/sway-argon-one-up/main/install.sh | bash
 ```
 
+> **Installing over SSH?** Keep the lid open until you have logged in on the laptop itself after the reboot. With the lid closed and nobody logged in, it goes to sleep or powers off.
+
 The installer will:
 
 1. **Run preflight checks** — verifies you're on RPi OS Lite, have internet, and enough disk space.
@@ -91,6 +93,7 @@ The installer will:
 | Package | What it is | Recommendation |
 |---------|-----------|----------------|
 | **Brave Origin** | The debloated build of Brave: same privacy-focused browser with built-in ad blocking, without Rewards, Wallet, VPN, Leo AI and the other extras. Fully integrated with the theme switcher — colors update live on theme change. | Recommended as your daily browser |
+| **Widevine DRM** | Needed for Netflix, Spotify, Amazon Prime and similar in Brave. Requires Brave; playback tops out around 720p. | Install if you stream in Brave |
 | **Chromium** | Has the best Wayland screen-sharing support. Also theme-integrated. | Install if you need screen sharing (Slack, Teams) |
 | **WebApps** | Pin websites as standalone app windows with their own icons. Useful on ARM where not every app has a native package. | Install if you use web-based tools like Slack or Teams |
 | **Flatpak + Bazaar** | Flatpak runs sandboxed apps from Flathub. Bazaar is a graphical app store for browsing them. | Install if you want access to more desktop apps |
@@ -114,15 +117,17 @@ You'll see the login screen (gtkgreet) with a wallpaper. Enter your username and
 
 ## Upgrading
 
-To upgrade an existing install, run the installer again (same command as Step 5). A re-run:
+To upgrade an existing install, close Brave if it is open and run the installer again (same command as Step 5). A re-run:
 
 - rebuilds and reinstalls the Rust daemons and downloads the current system-dashboard, then restarts the services that were running;
-- replaces the configs and scripts with the versions from the repository, after copying your existing ones to `~/.config/sway-argon-backup-<date>-<time>/` — compare against that folder to bring back any edits of your own;
+- replaces the configs and scripts with the versions from the repository. Your existing `~/.config` files for sway, waybar, wob, wofi, foot, mako, swaylock, GTK, fish, WirePlumber, Starship, file associations and the themes are first copied to `~/.config/sway-argon-backup-<date>-<time>/`. **Not backed up:** scripts in `~/.local/bin` that ship with this project, `~/.config/mpv/mpv.conf`, the panels in `~/.config/quickshell/panels` and the login screen files in `/etc/greetd`. Copy those yourself if you changed them;
 - keeps the theme you had selected;
 - removes the retired `trackpad-guard` service (typing protection is now libinput's own disable-while-typing);
 - if you have the regular Brave browser from an earlier version, asks whether to migrate to Brave Origin (your profile is copied across and the original left untouched) or keep your current Brave.
 
 Reboot afterwards, as for a first install.
+
+To also get real sleep (a closed lid using about 0.9% of battery per hour instead of 6.4%), see [Real Sleep](Real_Sleep.md). It needs a newer kernel and bootloader, which the installer does not change for you.
 
 ---
 
@@ -131,5 +136,6 @@ Reboot afterwards, as for a first install.
 - Press **Mod+T** to pick a theme
 - Press **Mod+Shift+H** to see all keyboard shortcuts
 - Read the [Usage Manual](Usage_Manual.md) for a complete reference
+- Run `real-suspend --status` to see whether your laptop can really sleep, and read [Real Sleep](Real_Sleep.md) if it cannot yet
 
 If something isn't working, check the [Troubleshooting Guide](Troubleshooting.md).

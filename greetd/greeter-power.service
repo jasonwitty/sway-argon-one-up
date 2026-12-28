@@ -1,0 +1,11 @@
+[Unit]
+Description=Suspend from the login screen (lid closed, or idle on battery)
+After=systemd-logind.service
+
+[Service]
+ExecStart=/usr/local/bin/greeter-power
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

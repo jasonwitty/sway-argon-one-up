@@ -2,8 +2,8 @@
 # "Pretend suspend" — the menu-initiated entry point to the same soft-suspend
 # that a lid close performs.
 #
-# The Pi 5 / CM5 cannot do real system suspend (`systemctl suspend`
-# black-screens it), so `lid-suspend close` powers subsystems down one at a
+# Without real suspend support (see bin/real-suspend) `systemctl suspend` hangs the
+# CM5, so `lid-suspend close` powers subsystems down one at a
 # time instead: swaylock, displays off, powersave governor, wifi/bluetooth
 # rfkill'd, webcam unbound.
 #
@@ -19,6 +19,10 @@
 # `lid-suspend open` clears it, so resuming by lid works too and both paths
 # leave consistent state.
 set -u
+
+# Real suspend where supported: no flag needed, the power button wakes the
+# hardware itself. Otherwise fall through to the soft version.
+"$(dirname "$(readlink -f "$0")")/real-suspend" && exit 0
 
 FLAG="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/soft-suspended"
 : > "$FLAG"

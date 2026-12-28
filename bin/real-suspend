@@ -1,0 +1,76 @@
+#!/bin/bash
+# Lock the screen and put the machine into real suspend-to-RAM.
+#
+# Usage: real-suspend          lock, then suspend (exit 1 if not supported)
+#        real-suspend --check  exit 0 if real suspend is supported, else 1
+#        real-suspend --status   say what this machine has and what is missing
+#        real-suspend --no-lock  suspend without locking (login screen: nothing to lock)
+#
+# The Pi 5 / CM5 needs kernel >= 6.18.66 and bootloader >= 2026-12-02. Callers
+# fall back to the soft suspend in bin/lid-suspend when this exits 1.
+#
+# Wake sources: the power button and the RTC alarm. NOT the lid, keyboard or
+# trackpad: RP1, which they hang off, is powered down.
+
+supported() {
+    # Ask the bootloader, not just the kernel. A kernel with CONFIG_SUSPEND on
+    # an older bootloader still offers "mem", and using it hangs or corrupts
+    # the machine.
+    local prop=/proc/device-tree/chosen/bootloader/suspend-to-ram
+    [ -r "$prop" ] || return 1
+    [ "$(od -An -tx1 "$prop" | tr -d ' \n')" = "00000001" ] || return 1
+    # logind also says no while a bootloader update is waiting for a reboot.
+    busctl call org.freedesktop.login1 /org/freedesktop/login1 \
+        org.freedesktop.login1.Manager CanSuspend 2>/dev/null | grep -q '"yes"'
+}
+
+NEED_KERNEL=6.18.66
+NEED_BOOTLOADER=1796169600   # 2026-12-02 00:00 UTC
+
+status() {
+    local kernel boot=0 kernel_ok=n boot_ok=n file=/proc/device-tree/chosen/bootloader/build-timestamp
+    kernel=$(uname -r)
+    [ "$(printf '%s\n' "$NEED_KERNEL" "${kernel%%[+-]*}" | sort -V | head -n1)" = "$NEED_KERNEL" ] && kernel_ok=y
+    [ -r "$file" ] && boot=$(od -An -tu4 --endian=big "$file" | tr -d ' ')
+    [ "$boot" -ge "$NEED_BOOTLOADER" ] && boot_ok=y
+
+    if supported; then echo "Real sleep: available"; else echo "Real sleep: NOT available, using the soft fallback"; fi
+    echo "  kernel      $kernel  (needs $NEED_KERNEL or newer: $([ $kernel_ok = y ] && echo ok || echo TOO OLD))"
+    echo "  bootloader  $(date -u -d "@$boot" +%F)  (needs 2026-12-02 or newer: $([ $boot_ok = y ] && echo ok || echo TOO OLD))"
+    supported && return 0
+    if [ $kernel_ok = y ] && ! grep -qw mem /sys/power/state; then
+        echo "  This kernel does not offer suspend. Is config.txt selecting kernel8.img?"
+    elif [ $kernel_ok = y ] && [ $boot_ok = y ]; then
+        echo "  Both are new enough, so the bootloader probably needs a full rewrite, or an"
+        echo "  update is waiting for a reboot."
+    fi
+    echo "  How to get it: Real_Sleep.md in github.com/jasonwitty/sway-argon-one-up"
+    return 1
+}
+
+[ "${1:-}" = "--status" ] && { status; exit; }
+supported || exit 1
+[ "${1:-}" = "--check" ] && exit 0
+[ "${1:-}" = "--no-lock" ] && exec systemctl suspend --check-inhibitors=yes
+
+# Always lock, even with idle-toggle off (which stops swayidle, and with it the
+# before-sleep lock). -f returns once the screen is locked.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
+# In its own scope: this script runs inside other units (idle-sleep-wait, the lid
+# monitor), and stopping one of those would otherwise kill swaylock and leave
+# the session locked with nothing to unlock it.
+lock() {
+    timeout 5 systemd-run --user --scope --quiet --collect swaylock -f ||
+        pgrep -x swaylock >/dev/null || timeout 5 swaylock -f
+}
+
+if pgrep -x swaylock >/dev/null; then
+    echo "real-suspend: already locked"
+elif lock; then
+    echo "real-suspend: locked"
+else
+    echo "real-suspend: swaylock FAILED ($?), suspending anyway" >&2
+fi
+
+exec systemctl suspend

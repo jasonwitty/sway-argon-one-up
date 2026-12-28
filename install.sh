@@ -464,14 +464,6 @@ lidshutdownsecs=0
 lidaction=suspend
 EOF
 
-# Restart daemon to pick up changes
-if systemctl is-active argononed &>/dev/null; then
-    sudo systemctl restart argononed
-    success "Argon daemon restarted"
-else
-    warn "Argon daemon service not running — will start on next boot"
-fi
-
 # Select the external Wi-Fi antenna.
 # The ONE UP shell wires its antenna to the CM5 U.FL connector, but a CM5
 # defaults to its onboard PCB antenna (ANT1) unless dtparam=ant2 is set.
@@ -495,6 +487,33 @@ if [ -f "$BOOT_CONFIG" ] && tr -d "\\0" < /proc/device-tree/model 2>/dev/null | 
     fi
 else
     warn "Not a CM5 or no $BOOT_CONFIG — skipping external antenna selection"
+fi
+
+# Keep the NVMe drive and its PCIe link out of power-saving states.
+# Several Pi 5 owners with DRAM-less drives see the drive vanish from the bus
+# ("controller is down", root filesystem goes read-only) on kernel 6.18.65:
+# https://github.com/raspberrypi/linux/issues/7861
+# Only for machines that boot from NVMe; a value already set is left alone.
+BOOT_CMDLINE=/boot/firmware/cmdline.txt
+if [ -f "$BOOT_CMDLINE" ] && findmnt -no SOURCE / | grep -q '^/dev/nvme'; then
+    cmdline=$(head -n1 "$BOOT_CMDLINE")
+    new_cmdline="$cmdline"
+    for opt in nvme_core.default_ps_max_latency_us=0 pcie_aspm=off pcie_port_pm=off; do
+        case " $new_cmdline " in
+            *" ${opt%%=*}="*) ;;
+            *) new_cmdline="$new_cmdline $opt" ;;
+        esac
+    done
+    if [ -z "$cmdline" ]; then
+        warn "$BOOT_CMDLINE has an empty first line — leaving it alone"
+    elif [ "$new_cmdline" = "$cmdline" ]; then
+        success "NVMe stability options already set"
+    else
+        info "Adding NVMe stability options to $BOOT_CMDLINE..."
+        sudo cp "$BOOT_CMDLINE" "$BOOT_CMDLINE.bak"
+        echo "$new_cmdline" | sudo tee "$BOOT_CMDLINE" > /dev/null
+        success "NVMe stability options added (active after reboot)"
+    fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -555,8 +574,13 @@ if [ "$INSTALL_WIDEVINE" = "y" ]; then
         warn "Widevine was selected but Brave was not — skipping (Widevine needs Brave)."
     else
         info "Enabling Widevine DRM for Brave..."
-        "$HOME/.local/bin/enable-widevine"
-        success "Widevine DRM enabled for Brave"
+        # Refuses to run while Brave is open; that must not end the installation here,
+        # with the new configs copied but none of the daemons or permissions in place.
+        if "$HOME/.local/bin/enable-widevine"; then
+            success "Widevine DRM enabled for Brave"
+        else
+            warn "Widevine was not enabled. Close Brave and run: enable-widevine"
+        fi
     fi
 fi
 
@@ -592,6 +616,13 @@ sudo cp greetd/config.toml greetd/sway-config greetd/gtkgreet.css greetd/wallpap
 # are baked into config files, so they must not depend on the username.
 sudo install -m 0755 greetd/sway-session.sh /usr/local/bin/sway-session
 sudo install -m 0755 greetd/greetd-wait-display.sh /usr/local/bin/greetd-wait-display
+sudo install -m 0755 greetd/greeter-prompt.sh /usr/local/bin/greeter-prompt
+
+# Suspend from the login screen: the lid monitor and idle timer are user services and
+# do not run there. It is root's copy of real-suspend, so not the one in ~/.local/bin.
+sudo install -m 0755 greetd/greeter-power.sh /usr/local/bin/greeter-power
+sudo install -m 0755 bin/real-suspend /usr/local/bin/real-suspend
+sudo install -m 0644 greetd/greeter-power.service /etc/systemd/system/greeter-power.service
 
 # Drop-in that stops a fast-failing greeter (lid closed at boot -> no output) from
 # tripping greetd's start limit and killing the login screen for the whole boot.
@@ -725,21 +756,21 @@ info "Downloading prebuilt system-dashboard for aarch64..."
 SD_TAG="${SD_TAG:-}"
 [ -n "$SD_TAG" ] || SD_TAG=$(curl -fsSL "https://api.github.com/repos/jasonwitty/sway-argon-one-up/releases" 2>/dev/null \
     | jq -r '[.[] | select(.tag_name | startswith("rc-system-dashboard-v"))][0].tag_name // empty' || true)  # `|| true`: a failed lookup must reach the error below, not trip `set -e`. RC-ONLY: revert the prefix to "system-dashboard-v" before merging to main
+# A failed lookup or download is not fatal: the login screen, groups and sudo rules are
+# still to come, and stopping here would leave a machine without them.
+SD_RELEASES="https://github.com/jasonwitty/sway-argon-one-up/releases"
 if [ -z "$SD_TAG" ]; then
-    error "Could not find a published system-dashboard release on GitHub."
-    error "Check https://github.com/jasonwitty/sway-argon-one-up/releases or tag a release."
-    exit 1
+    warn "Could not find a system-dashboard release — the dashboard was not installed or updated."
+    warn "Run the installer again later, or see $SD_RELEASES"
+elif ! curl -fsSL -o /tmp/system-dashboard \
+    "$SD_RELEASES/download/${SD_TAG}/system-dashboard-aarch64"; then
+    warn "Could not download system-dashboard $SD_TAG — the dashboard was not installed or updated."
+    warn "Run the installer again later, or see $SD_RELEASES"
+else
+    sudo install -m 0755 /tmp/system-dashboard /usr/local/bin/system-dashboard
+    success "system-dashboard installed ($SD_TAG)"
 fi
-info "Found release: $SD_TAG"
-if ! curl -fsSL -o /tmp/system-dashboard \
-    "https://github.com/jasonwitty/sway-argon-one-up/releases/download/${SD_TAG}/system-dashboard-aarch64"; then
-    error "Failed to download system-dashboard binary from GitHub Releases."
-    error "Check internet connectivity and try again."
-    exit 1
-fi
-sudo install -m 0755 /tmp/system-dashboard /usr/local/bin/system-dashboard
 rm -f /tmp/system-dashboard
-success "system-dashboard installed"
 
 # .desktop file so any DE / launcher can list and start it
 info "Installing system-dashboard .desktop entry..."
@@ -814,6 +845,9 @@ phase "Phase 10: System configuration"
 info "Enabling services..."
 sudo systemctl enable --now seatd
 sudo systemctl enable greetd
+# On an upgrade, restart picks up the new script. With a user logged in it only waits.
+sudo systemctl enable greeter-power.service
+sudo systemctl restart greeter-power.service
 sudo systemctl set-default graphical.target
 sudo systemctl mask --now power-profiles-daemon 2>/dev/null || true
 success "Services configured"
@@ -890,7 +924,8 @@ sudo systemctl enable argon-fan
 sudo systemctl restart argon-fan
 success "argon-fan service installed and started"
 
-# Prevent logind from handling lid switch (Pi5 has no suspend support)
+# Keep logind away from the lid: argon-lid-monitor handles it, and lid-suspend checks
+# whether real suspend is supported first.
 info "Configuring logind lid switch override..."
 sudo mkdir -p /etc/systemd/logind.conf.d
 sudo tee /etc/systemd/logind.conf.d/lid-ignore.conf > /dev/null <<EOF
@@ -914,6 +949,14 @@ systemctl --user daemon-reload 2>/dev/null || true
 systemctl --user enable power-button-guard.service 2>/dev/null || true
 systemctl --user try-restart power-button-guard.service 2>/dev/null || true
 success "Power button confirm prompt installed"
+
+# Real suspend (bin/real-suspend) resumes with no display if the lid was opened
+# while asleep; this root hook makes the kernel look for the panel again.
+# Harmless where the kernel or bootloader cannot suspend: it never runs.
+info "Installing the display re-detect hook for suspend..."
+sudo install -D -o root -g root -m 0755 "$REPO_DIR/systemd/system-sleep/redetect-displays" \
+    /usr/lib/systemd/system-sleep/redetect-displays
+success "Suspend display hook installed"
 
 # Set fish as default shell
 info "Setting fish as default shell..."
@@ -965,6 +1008,14 @@ if [ -f "$HOME/.config/sway-themes/current" ]; then
         THEME="$SAVED_THEME"
     fi
 fi
+# Run over SSH while the desktop is up, switch-theme would stop the bar and wallpaper
+# and be unable to start them again. Borrow the session's display from systemd.
+if [ -z "${WAYLAND_DISPLAY:-}" ] && pgrep -u "$(id -u)" -x sway >/dev/null; then
+    session_env=$(systemctl --user show-environment 2>/dev/null | grep -E "^(WAYLAND_DISPLAY|SWAYSOCK)=" || true)
+    while IFS="=" read -r key value; do
+        [ -z "$key" ] || export "$key=$value"
+    done <<< "$session_env"
+fi
 info "Applying theme ($THEME)..."
 echo "$THEME" > "$HOME/.config/sway-themes/current"
 "$HOME/.local/bin/switch-theme" "$THEME" &>/dev/null || true
@@ -984,6 +1035,11 @@ echo "  1. Reboot:  sudo reboot"
 echo "  2. Log in at the gtkgreet login screen"
 echo "  3. Press Mod+T to pick a theme"
 echo ""
+# One line on whether a closed lid really sleeps. Nothing here changes the kernel or
+# the bootloader; Real_Sleep.md explains how to.
+"$HOME/.local/bin/real-suspend" --status || true
+echo "  Guide: https://github.com/jasonwitty/sway-argon-one-up/blob/$REPO_BRANCH/Real_Sleep.md"
+echo ""
 echo "Keybindings:"
 echo "  Mod+Enter     Terminal"
 echo "  Mod+D         App launcher"
@@ -993,5 +1049,5 @@ echo "  Mod+B         Brave (Origin)"
 echo "  Mod+C         Claude Code"
 echo "  Mod+=         Calculator"
 echo "  Mod+Shift+H   Keybinding help"
-echo "  Mod+Shift+R   Screen record"
+echo "  Mod+X         Screen record"
 echo ""

@@ -6,9 +6,9 @@
 # It replaced the old unstyled `powermenu` so there is only one power UI to
 # theme, test, and keep in sync; Lock and Logout come from that menu.
 #
-# Suspend is NOT `systemctl suspend` -- the Pi 5 / CM5 cannot do real system
-# suspend and attempting it black-screens the machine (see Troubleshooting.md).
-# It runs bin/soft-suspend, the same subsystem-by-subsystem powerdown a lid
+# Suspend runs bin/soft-suspend, never `systemctl suspend` directly: that hangs a
+# CM5 whose kernel or bootloader cannot suspend. soft-suspend checks first and
+# otherwise does the same subsystem-by-subsystem powerdown a lid
 # close performs.
 #
 # Uses wofi rather than swaynag so it can be themed: swaynag only takes flat
@@ -79,9 +79,8 @@ choice=$(printf '%s\n' "$entries" | wofi \
 case "$choice" in
     *"Power off") systemctl poweroff ;;
     *"Restart") systemctl reboot ;;
-    # Not `systemctl suspend` -- that black-screens the Pi 5. This is the same
-    # subsystem-by-subsystem soft suspend a lid close performs, and it arms the
-    # power button as the wake trigger. See bin/soft-suspend.
+    # Real suspend where supported, otherwise the subsystem-by-subsystem soft one,
+    # which arms the power button as the wake trigger. See bin/soft-suspend.
     *"Suspend") setsid "$(dirname "$(readlink -f "$0")")/soft-suspend" >/dev/null 2>&1 & ;;
     # setsid so the lock screen leaves this script's process group. When
     # power-button-guard opens the prompt it puts it in its own group and kills

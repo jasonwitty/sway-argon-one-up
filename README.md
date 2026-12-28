@@ -1,6 +1,6 @@
 # sway-argon-one-up
 
-A complete Sway desktop environment for the [Argon ONE UP CM5 Laptop](https://argon40.com/products/argon-one-up-cm5-laptop-core-system), a 14-inch laptop powered by the Raspberry Pi Compute Module 5. Includes a one-command installer (re-run it to upgrade), a 12-theme switcher with matching wallpapers and live terminal recoloring, popup panels for Wi-Fi, Bluetooth and the calendar, a dynamic keybinding help overlay, instant brightness control via direct I2C, display scaling controls, custom Rust daemons for battery / fan / lid / power button, a themed power menu on the physical power button, native disable-while-typing for the touchpad, a Tauri-based system dashboard, automatic Bluetooth audio routing, and Claude Code integration.
+A complete Sway desktop environment for the [Argon ONE UP CM5 Laptop](https://argon40.com/products/argon-one-up-cm5-laptop-core-system), a 14-inch laptop powered by the Raspberry Pi Compute Module 5. Includes a one-command installer (re-run it to upgrade), a 12-theme switcher with matching wallpapers and live terminal recoloring, popup panels for Wi-Fi, Bluetooth and the calendar, a dynamic keybinding help overlay, instant brightness control via direct I2C, display scaling controls, custom Rust daemons for battery / fan / lid / power button, a themed power menu on the physical power button, real suspend-to-RAM where the kernel and bootloader support it, native disable-while-typing for the touchpad, a Tauri-based system dashboard, automatic Bluetooth audio routing, and Claude Code integration.
 
 ![screenshot](screenshot.png)
 
@@ -35,7 +35,7 @@ This setup is built for the [Argon ONE UP CM5 Laptop](https://argon40.com/produc
 | `waybar/` | Top bar with workspaces, clock (opens the calendar), CPU, volume, fan, Argon battery, network and Bluetooth (open their panels), idle/lock toggle, audio sink picker, tray, theme/scale/Claude/help/power buttons |
 | `sway-themes/` | 12 theme definitions + templates for all themed apps (sway, waybar, foot, mako, swaylock, wofi, wob, the panels, Brave, Chromium, Thunar/GTK, system-dashboard) |
 | `wallpapers/` | Matching wallpaper for each theme (auto-applied on theme switch); see `wallpapers/CREDITS.md` |
-| `bin/` | User scripts: `switch-theme`, `sway-scale`, `sway-help`, `claude-prompt`, `brightness`, `start-wob`, `lid-suspend`, `soft-suspend`, `power-mode`, `power-startup`, `power-prompt`, `screen-record`, `idle-toggle`, `audio-sink-picker`, `bt-a2dp-guard`, `enable-widevine`, and the panel launchers and helpers (`panels`, `network-panel*`, `bluetooth-panel*`, `clock-panel`, `clock-label`) |
+| `bin/` | User scripts: `switch-theme`, `sway-scale`, `sway-help`, `claude-prompt`, `brightness`, `start-wob`, `lid-suspend`, `real-suspend`, `soft-suspend`, `idle-sleep`, `power-mode`, `power-startup`, `power-prompt`, `screen-record`, `idle-toggle`, `audio-sink-picker`, `bt-a2dp-guard`, `enable-widevine`, and the panel launchers and helpers (`panels`, `network-panel*`, `bluetooth-panel*`, `clock-panel`, `clock-label`) |
 | `sbin/` | `set-cpu-governor`: small root helper the power scripts use through sudo to switch the CPU governor |
 | `network-panel/` | Wi-Fi panel: network list with connect / forget / passphrase prompts, connection details, band pinning, DNS switch, captive-portal sign-in, Wi-Fi share QR code (`Mod+Ctrl+N`) |
 | `bluetooth-panel/` | Bluetooth panel: pair, connect, forget, power (`Mod+Ctrl+B`) |
@@ -50,17 +50,17 @@ This setup is built for the [Argon ONE UP CM5 Laptop](https://argon40.com/produc
 | `gtk-themes/` | 9 bundled GTK themes with upstream licenses |
 | `fish/` | Fish shell config |
 | `starship.toml` | Starship prompt config |
-| `greetd/` | Login screen: greetd + gtkgreet with Catppuccin Frappe theme; survives booting with the lid closed |
+| `greetd/` | Login screen: greetd + gtkgreet with Catppuccin Frappe theme; survives booting with the lid closed, and sleeps on lid close or when idle on battery |
 | `wireplumber/` | WirePlumber policy: auto-route audio to Bluetooth devices on connect, prefer A2DP |
-| `systemd/` | User units: `bt-a2dp-guard` (keeps Bluetooth headsets in A2DP stereo) and the idle-toggle watcher |
+| `systemd/` | User units: `bt-a2dp-guard` (keeps Bluetooth headsets in A2DP stereo) and the idle-toggle watcher, plus the `system-sleep` hook that brings the display back after a wake |
 | `mpv/` | mpv config tuned for Pi 5 (hardware-friendly defaults) |
 | `argon-battery-rs/` | Rust battery monitor; CW2217 fuel-gauge over I2C, auto brightness + governor switching on AC/battery transitions |
 | `argon-fan/` | Rust PWM fan-control daemon with mode-based curves (silent / normal / turbo / full); waybar tile + wofi picker |
-| `argon-lid-monitor/` | Rust GPIO 27 lid-event monitor; shells to `lid-suspend` to lock + sleep displays and switch governor on close |
+| `argon-lid-monitor/` | Rust GPIO 27 lid-event monitor; shells to `lid-suspend`, which locks and sleeps (really suspends where supported) |
 | `power-button-guard/` | Rust daemon that turns a tap of the physical power button into the themed power menu (`power-prompt`) instead of an immediate power-off |
 | `touchpad-native/` | libinput quirks + udev rule that make native disable-while-typing work on the AMIRA combo keyboard/touchpad; `touchpad-mode` turns it on/off (dashboard tile, `Mod+Shift+G`) |
 | `trackpad-guard/` | Retired: the earlier Rust disable-while-typing daemon. No longer installed (the installer removes it on upgrade); the source is kept for building by hand |
-| `system-dashboard/` | Tauri 2 desktop app bound to the hardware battery key (`Pause`): battery, power profile, idle mode, theme, fan, touchpad, brightness slider, volume slider — all live |
+| `system-dashboard/` | Tauri 2 desktop app bound to the hardware battery key (`Pause`): battery, power profile, idle mode, sleep timer, theme, fan, brightness, volume and trackpad guard — all live |
 | `installer-test/` | Container smoke tests for the installer |
 
 ## Themes
@@ -96,10 +96,12 @@ Switch between 12 themes with **Mod+T** or the waybar palette icon. Every themed
 | [Applications](Applications.md) | Complete list of installed software with descriptions |
 | [Usage Manual](Usage_Manual.md) | Keyboard shortcuts, theme switching, power management, configuration reference |
 | [Standalone Guides](Stand_Alone_Guides.md) | Self-contained guides for specific features you can add to your own setup |
+| [Real Sleep](Real_Sleep.md) | Check whether your laptop can really suspend, and how to get the kernel and bootloader for it |
+| [Adding Themes](Adding_Themes.md) | How to add your own theme |
 | [Troubleshooting](Troubleshooting.md) | Common problems and solutions |
 
 ## License
 
 [Apache License 2.0](LICENSE)
 
-Bundled GTK themes retain their original licenses (GPL-3.0, MIT) — see individual theme directories under `gtk-themes/` for details.
+Bundled GTK themes retain their original licenses (GPL-3.0) — see individual theme directories under `gtk-themes/` for details.

@@ -1,0 +1,93 @@
+#!/bin/bash
+# Real suspend after the desktop has been idle for a while, on battery only.
+#
+# Usage: idle-sleep get          minutes before sleeping (0 = never)
+#        idle-sleep set <min>    store it and apply it to the running swayidle
+#        idle-sleep arm          idle timeout reached (run by swayidle)
+#        idle-sleep cancel       activity again (run by swayidle)
+#
+# idle-toggle adds the timeout to swayidle, so with the screen lock "off", or
+# in "claude" mode while Claude is working, the machine does not sleep either.
+
+BIN="$(dirname "$(readlink -f "$0")")"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/idle-sleep/minutes"
+UNIT="idle-sleep-wait"
+DEFAULT=20
+MAX=1440
+
+get() {
+    local m
+    m=$(cat "$CONF" 2>/dev/null)
+    if [[ "$m" =~ ^[0-9]{1,4}$ ]] && (( 10#$m <= MAX )); then
+        echo $((10#$m))
+    else
+        echo "$DEFAULT"
+    fi
+}
+
+# Unknown (gauge unreadable) counts as "not on battery": staying awake is the
+# harmless mistake, cutting off a download on the charger is not.
+on_battery() {
+    timeout 10 /usr/local/bin/argon-battery-rs 2>/dev/null |
+        grep -qE '"class": *"(good|moderate|warning|critical)"'
+}
+
+# Runs until activity cancels it. swayidle fires the timeout only once per idle
+# period, so this also covers the charger being unplugged later, and a wake
+# that nobody follows up on.
+wait_and_sleep() {
+    local minutes before seen=1
+    while true; do
+        if ! on_battery; then
+            seen=0
+            sleep 30
+        elif (( seen == 0 )); then
+            # Just unplugged: give whoever did that a moment to touch something.
+            seen=1
+            sleep 60
+        else
+            echo "idle-sleep: idle on battery, suspending"
+            before=$(cat /sys/power/suspend_stats/success)
+            if ! "$BIN/real-suspend"; then
+                # Refused, for example by something holding a sleep lock: try again,
+                # swayidle will not. Give up only if sleep is not supported at all.
+                "$BIN/real-suspend" --check || exit 0
+                sleep 60
+                continue
+            fi
+            # `systemctl suspend` returns before the machine is down. Wait for the
+            # wake, then light the display: swayidle switched it off while idle, and
+            # the press that woke the hardware never reaches sway as activity.
+            for _ in {1..30}; do
+                sleep 1
+                [ "$(cat /sys/power/suspend_stats/success)" != "$before" ] && break
+            done
+            swaymsg -q "output * power on"
+            # Woken but still nobody here: go back to sleep after the same delay.
+            # This sleep does not advance while suspended.
+            minutes=$(get)
+            (( minutes > 0 )) || exit 0
+            sleep $((minutes * 60))
+        fi
+    done
+}
+
+case "${1:-}" in
+    get) get ;;
+    set)
+        if ! [[ "${2:-}" =~ ^[0-9]{1,4}$ ]] || (( 10#$2 > MAX )); then
+            echo "Usage: idle-sleep set <minutes, 0-$MAX>" >&2
+            exit 1
+        fi
+        mkdir -p "$(dirname "$CONF")" &&
+            echo $((10#$2)) > "$CONF.tmp" && mv "$CONF.tmp" "$CONF" || exit 1
+        "$BIN/idle-toggle" reload
+        ;;
+    arm)
+        systemctl --user stop "$UNIT.service" 2>/dev/null
+        systemd-run --user --quiet --collect --unit="$UNIT" "$BIN/idle-sleep" wait
+        ;;
+    cancel) systemctl --user stop "$UNIT.service" 2>/dev/null; true ;;
+    wait) wait_and_sleep ;;
+    *) sed -n '4,7s/^# //p' "$0"; exit 1 ;;
+esac

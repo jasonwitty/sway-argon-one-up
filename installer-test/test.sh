@@ -91,8 +91,10 @@ else
 fi
 
 step "External: system-dashboard latest aarch64 release"
+# The same tag prefix install.sh looks for (a release candidate uses its own).
+SD_PREFIX=$(grep -oE 'startswith\("[a-z-]*system-dashboard-v"\)' install.sh | cut -d\" -f2)
 SD_TAG=$(curl -fsSL "https://api.github.com/repos/jasonwitty/sway-argon-one-up/releases" 2>/dev/null \
-    | jq -r '[.[] | select(.tag_name | startswith("system-dashboard-v"))][0].tag_name // empty')
+    | jq -r --arg p "$SD_PREFIX" '[.[] | select(.tag_name | startswith($p))][0].tag_name // empty')
 if [ -n "$SD_TAG" ]; then
     ok "release tag: $SD_TAG"
     SD_URL="https://github.com/jasonwitty/sway-argon-one-up/releases/download/${SD_TAG}/system-dashboard-aarch64"

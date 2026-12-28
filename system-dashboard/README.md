@@ -2,17 +2,19 @@
 
 ![system-dashboard on the daily driver](screenshot.png)
 
-A small, slick Tauri-based dashboard that surfaces seven live system metrics on the [Argon ONE UP](https://argon40.com/products/argon-one-up-cm5-laptop-core-system) (and any Linux machine with the matching hardware paths). Replaces the stock Argon dashboard that the hardware battery key used to open.
+A small, slick Tauri-based dashboard that surfaces nine live tiles on the [Argon ONE UP](https://argon40.com/products/argon-one-up-cm5-laptop-core-system) (and any Linux machine with the matching hardware paths). Replaces the stock Argon dashboard that the hardware battery key used to open.
 
 | Tile | Source | Click action |
 |---|---|---|
 | Battery | CW2217 fuel gauge over I2C (percent + current draw → time-remaining estimate). Level-appropriate glyph; turns green and reads "Fully charged" at 100%. | — |
 | Power | `/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor` + AC inferred from CW2217. Icon flips between bolt / gauge / leaf per governor. | `power-mode toggle` (cycles ondemand → powersave → performance) |
 | Idle | `/tmp/.idle-toggle-mode` (written by `bin/idle-toggle`) | `idle-toggle cycle` (on → off → claude) |
+| Sleep on battery | `~/.config/idle-sleep/minutes`, written by `bin/idle-sleep`. Shows "Off" while Idle is disabled and "Unsupported" without [real sleep](../Real_Sleep.md). | − / +: `idle-sleep set <minutes>` |
 | Theme | `~/.config/sway-themes/current`; palette swatches parsed directly from the rendered stylesheet so they always match the active theme. | `switch-theme --picker` |
 | Fan | `/dev/shm/argon-fan.json` (written by the [argon-fan](../argon-fan/) daemon) | `argon-fan picker` |
 | Brightness | `/tmp/.brightness_level` cache file written by `bin/brightness`. | slider — drag to `brightness set <N>` |
 | Volume | `wpctl get-volume @DEFAULT_AUDIO_SINK@`; icon adapts to level / muted state. | slider — drag to `wpctl set-volume @DEFAULT_AUDIO_SINK@ <N>` |
+| Trackpad guard | `swaymsg -t get_inputs` (libinput disable-while-typing) | switch: `touchpad-mode toggle` |
 
 ## Why this exists
 
@@ -30,10 +32,12 @@ src/
 ├── battery.rs     # I2C reads from CW2217
 ├── power.rs       # governor + AC presence
 ├── idle.rs        # idle-toggle state file reader
+├── sleep.rs       # idle sleep timer + whether real sleep is supported
 ├── theme.rs       # current theme name + rendered CSS path
 ├── fan.rs         # argon-fan state file reader
 ├── brightness.rs  # cache-file reader + shells to `brightness set`
-└── volume.rs      # wpctl get-volume / set-volume
+├── volume.rs      # wpctl get-volume / set-volume
+└── trackpad.rs    # sway dwt state + touchpad-mode toggle
 ```
 
 Frontend (`dist/`) calls a single `snapshot` IPC command every 2 seconds while focused, 10 seconds while blurred (easier on battery). Click handlers and slider input events invoke separate IPC commands that shell out to existing user scripts (`power-mode`, `idle-toggle`, `switch-theme`, `argon-fan`, `brightness`) or `wpctl`. Slider drags are debounced and the poll loop doesn't fight an active drag.
@@ -71,8 +75,8 @@ A push of a `system-dashboard-v*` tag triggers `.github/workflows/release-system
 To cut a release:
 
 ```bash
-git tag system-dashboard-v0.1.0
-git push origin system-dashboard-v0.1.0
+git tag system-dashboard-vX.Y.Z
+git push origin system-dashboard-vX.Y.Z
 ```
 
 You can also run the workflow manually via `workflow_dispatch` — that path uploads to workflow artifacts only (no release).

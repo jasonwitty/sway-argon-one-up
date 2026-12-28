@@ -49,7 +49,7 @@ A reference guide for using the Sway desktop on Argon ONE UP. Covers keyboard sh
 
 | Shortcut | Action |
 |----------|--------|
-| **Mod+Shift+H/J/K/L** | Move window left / down / up / right |
+| **Mod+Shift+J/K/L** | Move window down / up / right (for left use **Mod+Shift+Left**; Mod+Shift+H is the help overlay) |
 | **Mod+Shift+Arrow keys** | Move window left / down / up / right |
 | **Mod+F** | Toggle fullscreen |
 | **Mod+Shift+V** | Split horizontal |
@@ -114,25 +114,27 @@ A reference guide for using the Sway desktop on Argon ONE UP. Covers keyboard sh
 
 ## Help Menu
 
-Press **Mod+Shift+H** or click the keyboard icon in the waybar to open the help overlay. It parses your live sway config every time it runs, so it always reflects your current keybindings. Type to filter, press Escape to dismiss.
+Press **Mod+Shift+H** or click the question-mark icon in the waybar to open the help overlay. It parses your live sway config every time it runs, so it always reflects your current keybindings. Type to filter, press Escape to dismiss.
 
 ---
 
 ## System Dashboard
 
-A Tauri-based desktop dashboard (`system-dashboard`) replaces the stock Argon dashboard that used to be bound to the hardware battery key. Open it with **Pause** (the hardware battery key), **Mod+Shift+D**, or the dashboard icon in waybar.
+A Tauri-based desktop dashboard (`system-dashboard`) replaces the stock Argon dashboard that used to be bound to the hardware battery key. Open it with **Pause** (the hardware battery key), **Mod+Shift+D**.
 
-It surfaces seven live tiles, recoloring with the active theme:
+It surfaces nine live tiles, recoloring with the active theme:
 
 | Tile | Click action |
 |------|--------------|
 | **Battery** | Charge % + current draw → time-remaining estimate. Turns green at 100%. |
 | **Power** | Cycle CPU governor (ondemand → powersave → performance) |
 | **Idle** | Cycle idle mode (on → off → claude) |
+| **Sleep on battery** | − and + set how long the laptop may sit idle on battery before it sleeps. Off while Idle is disabled; needs [real sleep](Real_Sleep.md) |
 | **Theme** | Open theme picker |
 | **Fan** | Open fan-mode picker |
 | **Brightness** | Drag slider to set 5–100% |
 | **Volume** | Drag slider to set 0–100% |
+| **Trackpad guard** | Switch disable-while-typing on or off |
 
 Polls at 2s while focused, 10s while blurred. On tiling WMs it hides client-side decorations; on stacking WMs (GNOME, KDE) the titlebar stays.
 
@@ -175,7 +177,7 @@ The `argon-fan` daemon takes over PWM fan control (`/sys/class/hwmon/<pwmfan>/pw
 | Dashboard fan tile | Open mode picker |
 | `argon-fan picker` | Open mode picker from terminal |
 | `argon-fan set <mode>` | Switch directly (e.g., `argon-fan set turbo`) |
-| `argon-fan edit-config` | Edit `/etc/argon-fan/config.json` in `$EDITOR` |
+| `argon-fan edit-config` | Edit `/etc/argon-fan/config.json` in micro; it is checked and applied when you quit the editor |
 
 On clean shutdown the daemon restores the kernel's automatic governor.
 
@@ -198,17 +200,26 @@ On login, the `power-startup` script detects whether the laptop is on AC or batt
 
 When you plug/unplug the charger, `argon-battery-rs` detects the transition and automatically adjusts brightness and governor to match.
 
-### Lid Close
+### Sleep and Lid Close
 
-Lid open/close events are watched by `argon-lid-monitor`, a small Rust binary that reads GPIO line 27 on `/dev/gpiochip0` directly (the Argon's lid sensor isn't exposed through ACPI). On close it invokes `lid-suspend close`, which:
+Closing the lid, choosing **Suspend** in the power menu, or leaving the laptop idle on battery puts it to sleep. The screen is always locked first, and a short press of the power button wakes it.
 
-- Locks the screen (swaylock)
-- Turns the display off
-- Switches CPU governor to powersave
-- Blocks WiFi and Bluetooth
-- Unbinds the webcam from USB
+What sleep means depends on your kernel and bootloader. Run `real-suspend --status` to see which one you have:
 
-All are reversed on open. WiFi reconnects automatically.
+| | Real sleep | Soft fallback |
+|---|---|---|
+| **What happens** | Memory stays powered, everything else is off | Screen locked and off, CPU on powersave, Wi-Fi and Bluetooth off, webcam disconnected; still running |
+| **Battery use** | About 0.9% per hour | About 6.4% per hour |
+| **Waking after a lid close** | Open the lid and press the power button | Open the lid |
+| **Idle sleep on battery** | Yes | No, the screen just turns off |
+
+[Real Sleep](Real_Sleep.md) explains how to check for it and get it.
+
+**Idle sleep** is set in the dashboard under **Sleep on battery**: 5 minutes to 2 hours, or never (default 20 minutes). It never happens on the charger. It is part of auto-lock, so with Idle set to **Disabled** the laptop does not go to sleep by itself. From a terminal: `idle-sleep get`, `idle-sleep set <minutes>` (0 = never).
+
+**At the login screen**, before anyone logs in, the laptop sleeps when the lid closes or after about five idle minutes on battery, and the screen turns off after ten. With the soft fallback it powers off instead once the lid has been closed for five minutes. An external display keeps it running.
+
+The lid is watched by `argon-lid-monitor`, a small Rust binary that reads GPIO line 27 (the lid sensor isn't exposed through ACPI) and runs `lid-suspend`.
 
 ### Changing Power Profile
 
@@ -243,7 +254,7 @@ The AMIRA keyboard in the Argon ONE UP exposes its keyboard and touchpad as sepa
 
 | Shortcut | Action |
 |----------|--------|
-| **Mod+Shift+G** | Toggle disable-while-typing on/off (the dashboard's Touchpad tile does the same) |
+| **Mod+Shift+G** | Toggle disable-while-typing on/off (the dashboard's Trackpad guard tile does the same) |
 
 From a terminal: `touchpad-mode on`, `touchpad-mode off`, `touchpad-mode toggle`, `touchpad-mode status`. The choice is written to the sway config, so it survives a reboot.
 
@@ -277,7 +288,7 @@ Available steps: 1x, 1.25x, 1.5x, 1.6x (default), 1.75x, 2x. The default is 1.6x
 
 ## Login Screen
 
-The display manager is `greetd` with `gtkgreet` as the UI, themed to match Catppuccin Frappe. It runs under a minimal Sway session — no Plymouth, no GDM. If greetd fails to start, the install leaves GDM as a fallback.
+The display manager is `greetd` with `gtkgreet` as the UI, themed to match Catppuccin Frappe. It runs under a minimal Sway session — no Plymouth, no GDM. If the login screen fails, greetd keeps retrying every few seconds; from a text console (**Ctrl+Alt+F1**) or SSH, `journalctl -t greeter-sway -b` shows why.
 
 ---
 
@@ -285,7 +296,7 @@ The display manager is `greetd` with `gtkgreet` as the UI, themed to match Catpp
 
 If you installed Bazaar (Flatpak app store) during setup, you can browse and install Flatpak apps through its graphical interface. Launch it from the app launcher (Mod+D, search for "Bazaar").
 
-Flatpak apps run sandboxed and are architecture-independent, which is useful on ARM where not every app has a native .deb package.
+Flatpak apps run sandboxed, and many on Flathub are built for ARM, which is useful where there is no native .deb package.
 
 ---
 
@@ -332,11 +343,12 @@ These are the files you're most likely to want to customize:
 | `~/.config/foot/foot.ini` | Terminal font, size, padding |
 | `~/.config/wofi/config` | App launcher dimensions, behavior |
 | `~/.config/sway-themes/current` | Active theme name (text file) |
-| `~/.config/sway-themes/<theme>` | Theme color definitions (35 color variables + wallpaper path) |
+| `~/.config/sway-themes/<theme>` | Theme color definitions (26 color variables + wallpaper path) |
 | `~/.config/sway-themes/templates/*` | Templates with `@@VARIABLE@@` placeholders rendered by switch-theme |
-| `~/.config/mako/config` | Notification style, timeout, position |
-| `~/.config/swaylock/config` | Lock screen appearance |
-| `~/.config/gtk-3.0/settings.ini` | GTK theme, icon theme, font |
+| `~/.config/sway-themes/templates/mako-config` | Notification style, timeout, position. Edit the template: `~/.config/mako/config` is regenerated from it at every login and theme switch |
+| `~/.config/sway-themes/templates/swaylock-config` | Lock screen appearance. Edit the template: `~/.config/swaylock/config` is regenerated from it |
+| `~/.config/sway-themes/templates/waybar-style.css` | Waybar styling. Edit the template: `~/.config/waybar/style.css` is regenerated from it |
+| `~/.config/gtk-3.0/settings.ini` | GTK font. The theme, icon and dark-mode lines are set by the theme switcher |
 | `~/.config/fish/config.fish` | Shell aliases, environment variables, prompt behavior |
 | `~/.config/starship.toml` | Starship prompt appearance |
 | `~/.wallpapers/` | Wallpaper images (add your own here) |

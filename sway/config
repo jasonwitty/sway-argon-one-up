@@ -31,7 +31,9 @@ output * scale 1.6
 # Required so user services (trackpad-guard, etc.) can talk to sway via swaymsg.
 # Without this, SWAYSOCK/WAYLAND_DISPLAY are unset for systemd-launched units
 # and every swaymsg call fails with exit status 1.
-exec systemctl --user import-environment SWAYSOCK WAYLAND_DISPLAY XDG_CURRENT_DESKTOP
+# power-button-guard draws the power menu, so it can only start once that has
+# happened; nothing here activates graphical-session.target for it.
+exec systemctl --user import-environment SWAYSOCK WAYLAND_DISPLAY XDG_CURRENT_DESKTOP && systemctl --user restart power-button-guard.service
 exec dbus-update-activation-environment --systemd SWAYSOCK WAYLAND_DISPLAY XDG_CURRENT_DESKTOP
 
 ### Set brightness and power profile based on AC/battery state
@@ -84,10 +86,11 @@ include ~/.config/sway/colors
     # Pairing agent for the Bluetooth panel (replaces blueman-applet).
     exec_always ~/.local/bin/bluetooth-panel agent
     exec /usr/lib/aarch64-linux-gnu/ukui-polkit/polkit-ukui-authentication-agent-1
-    exec_always pkill -x mako; sleep 0.3; mako
+    # Quoted as one command: sway itself splits lines at a semicolon.
+    exec_always sh -c 'pkill -x mako; sleep 0.3; exec mako'
 
     #waybar
-    exec_always pkill -x waybar; sleep 0.5; waybar
+    exec_always sh -c 'pkill -x waybar; sleep 0.5; exec waybar'
 
     # Kill focused window
     bindsym $mod+q kill

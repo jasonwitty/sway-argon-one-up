@@ -4,7 +4,7 @@ A lightweight Rust lid-open/close monitor for the [Argon ONE UP](https://argon40
 
 ## Why this exists
 
-The Argon ONE UP's lid hall-effect sensor isn't exposed through standard Linux ACPI — there is no `/proc/acpi/button/lid/*` for logind to watch. The only way to react to lid motion is to poll GPIO line 27 on `/dev/gpiochip0` directly. Argon's stock Python daemon (`argononeupd.py`) does this via a monitor thread (`argonpowerbutton_monitorlid`) that requires the whole daemon to be running. This tool replaces just that thread with a standalone ~70-line Rust binary that runs as its own systemd service.
+The Argon ONE UP's lid hall-effect sensor isn't exposed through standard Linux ACPI — there is no `/proc/acpi/button/lid/*` for logind to watch. The only way to react to lid motion is to poll GPIO line 27 on `/dev/gpiochip0` directly. Argon's stock Python daemon (`argononeupd.py`) does this via a monitor thread (`argonpowerbutton_monitorlid`) that requires the whole daemon to be running. This tool replaces just that thread with a standalone small Rust binary that runs as its own systemd service.
 
 **Comparison with the stock Argon daemon's lid thread:**
 
@@ -109,6 +109,7 @@ All tunables are compile-time constants at the top of `src/main.rs`:
 ```rust
 const GPIO_CHIP: &str = "/dev/gpiochip0";
 const LID_LINE: u32 = 27;
+const RECHECK: Duration = Duration::from_secs(2); // notice lid moves that produced no edge (asleep)
 const DEBOUNCE: Duration = Duration::from_millis(100);
 ```
 

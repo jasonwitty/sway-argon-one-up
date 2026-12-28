@@ -115,17 +115,17 @@ Mode switches propagate to the running daemon via config-file mtime polling — 
 
 ## Configuration
 
-`/etc/argon-fan/config.json` is the single source of truth. The four default modes look roughly like this:
+`/etc/argon-fan/config.json` is the single source of truth. The four default modes are:
 
 ```json
 {
   "active_mode": "normal",
   "poll_interval_sec": 2,
   "modes": {
-    "silent":  { "curve": [{"temp_c": 60, "pwm": 0}, {"temp_c": 85, "pwm": 217}] },
-    "normal":  { "curve": [{"temp_c": 50, "pwm": 0}, {"temp_c": 75, "pwm": 255}] },
-    "turbo":   { "curve": [{"temp_c": 45, "pwm": 0}, {"temp_c": 65, "pwm": 255}] },
-    "full":    { "curve": [{"temp_c": 0,  "pwm": 255}] }
+    "silent":  { "curve": [{"temp_c": 65, "pwm": 0}, {"temp_c": 68, "pwm": 80}, {"temp_c": 85, "pwm": 230}] },
+    "normal":  { "curve": [{"temp_c": 45, "pwm": 0}, {"temp_c": 48, "pwm": 100}, {"temp_c": 55, "pwm": 200}, {"temp_c": 58, "pwm": 250}] },
+    "turbo":   { "curve": [{"temp_c": 38, "pwm": 0}, {"temp_c": 40, "pwm": 120}, {"temp_c": 45, "pwm": 220}, {"temp_c": 48, "pwm": 250}] },
+    "full":    { "curve": [{"temp_c": 0, "pwm": 250}] }
   }
 }
 ```

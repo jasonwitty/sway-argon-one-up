@@ -3,6 +3,7 @@
 #
 # Usage: real-suspend          lock, then suspend (exit 1 if not supported)
 #        real-suspend --check  exit 0 if real suspend is supported, else 1
+#        real-suspend --status   say what this machine has and what is missing
 #        real-suspend --no-lock  suspend without locking (login screen: nothing to lock)
 #
 # The Pi 5 / CM5 needs kernel >= 6.18.66 and bootloader >= 2026-12-02. Callers
@@ -23,6 +24,31 @@ supported() {
         org.freedesktop.login1.Manager CanSuspend 2>/dev/null | grep -q '"yes"'
 }
 
+NEED_KERNEL=6.18.66
+NEED_BOOTLOADER=1796169600   # 2026-12-02 00:00 UTC
+
+status() {
+    local kernel boot=0 kernel_ok=n boot_ok=n file=/proc/device-tree/chosen/bootloader/build-timestamp
+    kernel=$(uname -r)
+    [ "$(printf '%s\n' "$NEED_KERNEL" "${kernel%%[+-]*}" | sort -V | head -n1)" = "$NEED_KERNEL" ] && kernel_ok=y
+    [ -r "$file" ] && boot=$(od -An -tu4 --endian=big "$file" | tr -d ' ')
+    [ "$boot" -ge "$NEED_BOOTLOADER" ] && boot_ok=y
+
+    if supported; then echo "Real sleep: available"; else echo "Real sleep: NOT available, using the soft fallback"; fi
+    echo "  kernel      $kernel  (needs $NEED_KERNEL or newer: $([ $kernel_ok = y ] && echo ok || echo TOO OLD))"
+    echo "  bootloader  $(date -u -d "@$boot" +%F)  (needs 2026-12-02 or newer: $([ $boot_ok = y ] && echo ok || echo TOO OLD))"
+    supported && return 0
+    if [ $kernel_ok = y ] && ! grep -qw mem /sys/power/state; then
+        echo "  This kernel does not offer suspend. Is config.txt selecting kernel8.img?"
+    elif [ $kernel_ok = y ] && [ $boot_ok = y ]; then
+        echo "  Both are new enough, so the bootloader probably needs a full rewrite, or an"
+        echo "  update is waiting for a reboot."
+    fi
+    echo "  How to get it: Real_Sleep.md in github.com/jasonwitty/sway-argon-one-up"
+    return 1
+}
+
+[ "${1:-}" = "--status" ] && { status; exit; }
 supported || exit 1
 [ "${1:-}" = "--check" ] && exit 0
 [ "${1:-}" = "--no-lock" ] && exec systemctl suspend --check-inhibitors=yes

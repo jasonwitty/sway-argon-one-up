@@ -6,9 +6,9 @@ These are self-contained guides for specific features from the [sway-argon-one-u
 
 ### Lid close power management
 
-The Raspberry Pi 5 / CM5 does not support system suspend — there is no `/sys/power/state` or `mem_sleep` interface. Attempting `systemctl suspend` will result in a black screen requiring a hard reboot.
+This guide covers the **soft fallback**: it turns subsystems off one at a time while the system keeps running. It works on any kernel. With kernel 6.18.66 and a December 2026 bootloader the CM5 can suspend for real, which uses about a seventh of the power; see [Real Sleep](Real_Sleep.md). Without those, `systemctl suspend` can hang the machine, so do not use it directly.
 
-Instead, the lid close script (`bin/lid-suspend`) performs a "soft suspend" by powering down subsystems individually. The Argon ONE UP case detects the lid switch via a GPIO line monitored by its own daemon (`argononeupd.py`), not through the standard ACPI/libinput lid switch — so sway `bindswitch` does not work here.
+`bin/lid-suspend` first tries `bin/real-suspend`, which exits without doing anything where real sleep is not supported, and then does the steps below. The lid switch is a GPIO line, not a standard ACPI/libinput lid switch, so sway `bindswitch` does not work here. [`argon-lid-monitor`](argon-lid-monitor/) watches it and calls the script.
 
 **What happens on lid close:**
 
@@ -25,21 +25,13 @@ All actions are reversed on lid open. WiFi reconnects automatically. Events are 
 
 **Setup:**
 
-**1. Configure the Argon daemon** — set `lidaction=suspend` in `/etc/argononeupd.conf`:
+**1. Install the lid monitor** by following the [argon-lid-monitor README](argon-lid-monitor/README.md), including turning off the lid thread of Argon's own daemon.
 
-```
-# /etc/argononeupd.conf
-lidshutdownsecs=0
-lidaction=suspend
-```
-
-The Argon daemon's `argonpowerbutton.py` checks this value and calls `lid-suspend close` / `lid-suspend open` accordingly.
-
-**2. Install the script:**
+**2. Install the scripts:**
 
 ```bash
-cp bin/lid-suspend ~/.local/bin/
-chmod +x ~/.local/bin/lid-suspend
+cp bin/lid-suspend bin/real-suspend ~/.local/bin/
+chmod +x ~/.local/bin/lid-suspend ~/.local/bin/real-suspend
 # Root-owned helper lid-suspend uses to switch the CPU governor
 sudo install -o root -g root -m 0755 sbin/set-cpu-governor /usr/local/sbin/set-cpu-governor
 ```
@@ -68,15 +60,17 @@ exec swayidle -w \
     before-sleep 'swaylock -f'
 ```
 
-**Important:** Do not configure `logind.conf` to handle the lid switch — there is no standard lid switch device on this hardware, and if logind attempts to suspend it will black-screen the system.
+**Important:** Do not configure `logind.conf` to handle the lid switch. There is no standard lid switch device on this hardware.
 
 ### Power menu
 
 The power button in waybar opens a themed wofi menu (`bin/power-prompt`) with Power off, Restart, Suspend, Lock, Logout, and Cancel options. The **physical** power button opens the same menu via the `power-button-guard` daemon, so there is one power UI regardless of how you reach it. (`bin/powermenu` is now just a compatibility wrapper around `power-prompt`.)
 
-**Suspend is not `systemctl suspend`** — that black-screens the Pi 5 / CM5, which cannot do real system suspend. The menu entry runs `bin/soft-suspend`, which performs the identical soft suspend a lid close does (lock, displays off, powersave governor, wifi/bluetooth rfkill'd, webcam unbound).
+**Suspend** runs `bin/soft-suspend`. Where [real sleep](Real_Sleep.md) is supported it locks the screen and really suspends, and the power button wakes the hardware. Otherwise it does the same soft suspend as a lid close (lock, displays off, powersave governor, wifi/bluetooth rfkill'd, webcam unbound).
 
-Because a lid close is resumed by the lid GPIO's rising edge, a menu-initiated suspend has no such edge coming and would otherwise never wake. So `soft-suspend` drops a flag in `$XDG_RUNTIME_DIR/soft-suspended`, and `power-button-guard` treats the next short press of the physical power button as "resume" rather than "show the menu". `lid-suspend open` clears the flag, so waking by lid works too and both paths leave consistent state. The flag is on tmpfs, so a hard power-off can't strand the daemon in resume-only mode.
+In the soft case, because a lid close is resumed by the lid GPIO's rising edge, a menu-initiated suspend has no such edge coming and would otherwise never wake. So `soft-suspend` drops a flag in `$XDG_RUNTIME_DIR/soft-suspended`, and `power-button-guard` treats the next short press of the physical power button as "resume" rather than "show the menu". `lid-suspend open` clears the flag, so waking by lid works too and both paths leave consistent state. The flag is on tmpfs, so a hard power-off can't strand the daemon in resume-only mode.
+
+A minimal version for your own setup:
 
 ```bash
 #!/bin/bash
@@ -90,7 +84,7 @@ case "$choice" in
 esac
 ```
 
-The waybar power button is configured to call this script on click.
+Point your waybar power module's `on-click` at the script. In this config it calls `~/.local/bin/power-prompt`.
 
 ### Argon battery in waybar
 
@@ -109,5 +103,5 @@ See the [argon-battery-rs README](argon-battery-rs/README.md) for build instruct
 The Argon ONE UP has a battery key between F12 and Print Screen. It registers as `Pause` in Sway:
 
 ```
-bindsym Pause exec foot -e sudo /usr/bin/python3 /etc/argon/argondashboard.py
+bindsym Pause exec system-dashboard
 ```

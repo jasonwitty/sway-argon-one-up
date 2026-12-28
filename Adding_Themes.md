@@ -1,6 +1,6 @@
 # Adding a New Theme
 
-This guide documents how to add a new theme to the Sway Argon ONE UP desktop. The theme system is template-driven: a single flavor file defines ~35 colors and metadata, and `switch-theme` renders those into every themed app (sway, waybar, foot, mako, swaylock, wofi, wob, GTK, Brave/Chromium).
+This guide documents how to add a new theme to the Sway Argon ONE UP desktop. The theme system is template-driven: a single flavor file defines 26 colors plus metadata, and `switch-theme` renders those into every themed app (sway, waybar, foot, mako, swaylock, wofi, wob, GTK, Brave/Chromium).
 
 If you're adding a theme and something doesn't line up, check the **Gotchas** section at the bottom — most of it was learned the hard way.
 
@@ -45,7 +45,7 @@ WALLPAPER="$HOME/.wallpapers/<flavor>.jpg"
 BROWSER_COLOR="1d1d23"         # Override for Brave/Chromium seed color — see Gotchas
 ```
 
-### Color palette (all required — 20 values)
+### Color palette (all required — 26 values)
 
 The templates reference every color below. Hex values are **without** the `#` prefix.
 
@@ -81,11 +81,11 @@ Users can override per-session with `switch-theme --wallpaper-picker` — their 
 
 ## Step 4: Register the Flavor in `bin/switch-theme`
 
-This is the one file edit outside the theme directories. Open `bin/switch-theme` and add your flavor to the hardcoded list on line 12:
+This is the one file edit outside the theme directories. Open `bin/switch-theme` and add your flavor to the hardcoded list in `available_flavors()`:
 
 ```bash
 available_flavors() {
-    for f in "$THEMES_DIR"/{frappe,mocha,latte,macchiato,dracula,nord,gruvbox,monokai-dark,monokai-light,arc-raiders,YOUR-FLAVOR}; do
+    for f in "$THEMES_DIR"/{frappe,mocha,latte,macchiato,dracula,nord,gruvbox,monokai-dark,monokai-light,arc-raiders,osaka-jade,sakurazuki,YOUR-FLAVOR}; do
         [ -f "$f" ] && basename "$f"
     done
 }
@@ -119,7 +119,7 @@ Just set `GTK_THEME="<name>"` in your flavor file. No other work needed.
 2. **Include a license file** — all bundled themes must have one (LGPL, GPL, MIT, CC-BY-SA, etc.). If you can't find one in the upstream repo, you can't bundle it.
 3. Set `GTK_THEME="<GtkThemeName>"` in your flavor file.
 
-The installer copies `gtk-themes/*` into `~/.themes/` automatically (`install.sh:411`).
+The installer copies `gtk-themes/*` into `~/.themes/` automatically (Phase 8 of `install.sh`).
 
 ### FOLDER_COLOR options
 
@@ -159,7 +159,7 @@ switch-theme --picker
 
 ## Step 7: Commit
 
-On the `new-themes` branch:
+On a new branch:
 
 ```bash
 git add sway-themes/<flavor> wallpapers/<flavor>.* bin/switch-theme
@@ -217,7 +217,7 @@ Worse, the failure is silent and looks like a *theme* bug: the app keeps whateve
 Two steps, and the second is the one that gets forgotten:
 
 1. Add `render_template "$TEMPLATES_DIR/<name>" "$HOME/.config/<dest>"` to `bin/switch-theme`.
-2. **Install it live**: `install -m 755 bin/switch-theme ~/.local/bin/switch-theme`. Editing the repo copy changes nothing on a running desktop — `install.sh` only copies `bin/*` on a fresh install. Verify with `diff -q bin/switch-theme ~/.local/bin/switch-theme`.
+2. **Install it live**: `install -m 755 bin/switch-theme ~/.local/bin/switch-theme`. Editing the repo copy changes nothing on a running desktop — `install.sh` only copies `bin/*` when you run it. Verify with `diff -q bin/switch-theme ~/.local/bin/switch-theme`.
 
 The same applies to the template itself (`~/.config/sway-themes/templates/`) and to any themed script under `bin/`.
 
@@ -266,6 +266,7 @@ Every file in `sway-themes/templates/` is rendered by `switch-theme` on each swi
 | `wofi-style-power.css`    | `~/.config/wofi/style-power.css`             | **Power-button confirm prompt**          |
 | `wob.ini`                 | `~/.config/wob/wob.ini`                      | Volume / brightness bar                  |
 | `dashboard.css`           | `~/.config/system-dashboard/dashboard.css`   | system-dashboard Tauri app               |
+| `panels-colors.toml`      | `~/.config/quickshell/panels/theme/colors.toml` | Network / Bluetooth / calendar panels |
 
 `wofi-style-power.css` deliberately mirrors `waybar-style.css` (same font, `BASE` surface, `SURFACE0` selection) rather than `wofi-style.css`, so the prompt reads as part of the bar. Its border uses `RED` instead of `BLUE` because the dialog can power the machine off.
 
@@ -273,6 +274,6 @@ Every file in `sway-themes/templates/` is rendered by `switch-theme` on each swi
 
 All variables from the flavor file are available in every template as `@@VARNAME@@`. Variables currently referenced by at least one template:
 
-`BASE`, `BLUE`, `GREEN`, `LAVENDER`, `MANTLE`, `MAUVE`, `PEACH`, `RED`, `ROSEWATER`, `SAPPHIRE`, `SKY`, `SUBTEXT0`, `SUBTEXT1`, `SURFACE0`, `SURFACE1`, `SURFACE2`, `TEAL`, `TEXT`, `THEME_NAME`, `YELLOW`
+`BASE`, `BLUE`, `GREEN`, `LAVENDER`, `MANTLE`, `MAUVE`, `OVERLAY0`, `PEACH`, `RED`, `ROSEWATER`, `SAPPHIRE`, `SKY`, `SUBTEXT0`, `SUBTEXT1`, `SURFACE0`, `SURFACE1`, `SURFACE2`, `TEAL`, `TEXT`, `THEME_NAME`, `YELLOW`
 
-Unreferenced variables (`FLAMINGO`, `PINK`, `MAROON`, `OVERLAY0-2`, `CRUST`) are still expected in the flavor file — future template changes may pull from them, and keeping the full palette makes it easy to extend any individual template.
+Unreferenced variables (`FLAMINGO`, `PINK`, `MAROON`, `OVERLAY1`, `OVERLAY2`, `CRUST`) are still expected in the flavor file — future template changes may pull from them, and keeping the full palette makes it easy to extend any individual template.

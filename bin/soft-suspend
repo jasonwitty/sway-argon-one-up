@@ -2,8 +2,8 @@
 # "Pretend suspend" — the menu-initiated entry point to the same soft-suspend
 # that a lid close performs.
 #
-# The Pi 5 / CM5 cannot do real system suspend (`systemctl suspend`
-# black-screens it), so `lid-suspend close` powers subsystems down one at a
+# Without real suspend support (see bin/real-suspend) `systemctl suspend` hangs the
+# CM5, so `lid-suspend close` powers subsystems down one at a
 # time instead: swaylock, displays off, powersave governor, wifi/bluetooth
 # rfkill'd, webcam unbound.
 #

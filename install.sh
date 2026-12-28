@@ -927,7 +927,8 @@ sudo systemctl enable argon-fan
 sudo systemctl restart argon-fan
 success "argon-fan service installed and started"
 
-# Prevent logind from handling lid switch (Pi5 has no suspend support)
+# Keep logind away from the lid: argon-lid-monitor handles it, and lid-suspend checks
+# whether real suspend is supported first.
 info "Configuring logind lid switch override..."
 sudo mkdir -p /etc/systemd/logind.conf.d
 sudo tee /etc/systemd/logind.conf.d/lid-ignore.conf > /dev/null <<EOF
@@ -1029,6 +1030,11 @@ echo "  1. Reboot:  sudo reboot"
 echo "  2. Log in at the gtkgreet login screen"
 echo "  3. Press Mod+T to pick a theme"
 echo ""
+# One line on whether a closed lid really sleeps. Nothing here changes the kernel or
+# the bootloader; Real_Sleep.md explains how to.
+"$HOME/.local/bin/real-suspend" --status || true
+echo "  Guide: https://github.com/jasonwitty/sway-argon-one-up/blob/$REPO_BRANCH/Real_Sleep.md"
+echo ""
 echo "Keybindings:"
 echo "  Mod+Enter     Terminal"
 echo "  Mod+D         App launcher"
@@ -1038,5 +1044,5 @@ echo "  Mod+B         Brave (Origin)"
 echo "  Mod+C         Claude Code"
 echo "  Mod+=         Calculator"
 echo "  Mod+Shift+H   Keybinding help"
-echo "  Mod+Shift+R   Screen record"
+echo "  Mod+X         Screen record"
 echo ""

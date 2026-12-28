@@ -16,14 +16,14 @@ The Argon ONE UP has an internal battery that isn't exposed through `/sys/class/
 | Poll interval | As fast as possible | Configurable (default: 1s via waybar) |
 | Output | Writes to `/dev/shm/upslog.txt` | JSON to stdout |
 | Brightness control | None | Auto-adjusts on AC/battery transitions |
-| CPU governor | None | Auto-switches on AC/battery transitions (via `sudo tee`) |
+| CPU governor | None | Auto-switches on AC/battery transitions (via the `set-cpu-governor` helper) |
 
 ## Features
 
 - Battery percentage with appropriate icons per charge level
 - Charging detection with distinct icons
 - Automatic display brightness adjustment via DDC/CI on power state transitions (100% on AC, 40% on battery)
-- Automatic CPU governor switching on power state transitions (ondemand on AC, powersave on battery) via `sudo tee`
+- Automatic CPU governor switching on power state transitions (ondemand on AC, powersave on battery) via the `set-cpu-governor` helper
 - Self-heal: if the CW2217 is found in sleep mode or with the profile-loaded flag cleared (symptom: waybar stuck at 0%/charging with no real reading), the next poll reports "?%" and rewrites the 80-byte OCV profile to wake the IC. Rate-limited to once per 5 minutes.
 - Single binary, no runtime dependencies beyond a sudoers entry for governor control
 
@@ -38,7 +38,7 @@ sudo usermod -aG i2c "$USER"
 # Log out and back in for group change to take effect
 ```
 
-- For CPU governor switching, the binary runs `sudo -n /usr/local/sbin/set-cpu-governor <governor>`, a small root helper from this repo ([`sbin/set-cpu-governor`](../sbin/set-cpu-governor)) that checks the name against the kernel's list before writing it. It needs to be installed root-owned, with a sudoers entry allowing it. (Do not use a `tee .../cpu*/...` sudoers rule for this: the wildcard also matches spaces, which lets `tee` write any file as root.) If you followed the main [sway-argon-one-up setup](../README.md#12-set-up-lid-close-power-management), the `lid-power` sudoers file already includes this rule. Otherwise, add it:
+- For CPU governor switching, the binary runs `sudo -n /usr/local/sbin/set-cpu-governor <governor>`, a small root helper from this repo ([`sbin/set-cpu-governor`](../sbin/set-cpu-governor)) that checks the name against the kernel's list before writing it. It needs to be installed root-owned, with a sudoers entry allowing it. (Do not use a `tee .../cpu*/...` sudoers rule for this: the wildcard also matches spaces, which lets `tee` write any file as root.) If you installed the full desktop with [install.sh](../Installation.md), the `lid-power` sudoers file already includes this rule. Otherwise, add it:
 
 ```bash
 sudo install -o root -g root -m 0755 sbin/set-cpu-governor /usr/local/sbin/set-cpu-governor
@@ -63,7 +63,7 @@ sudo cp target/release/argon-battery-rs /usr/local/bin/
 
 ## Disabling stock Argon battery polling
 
-The stock Argon daemon handles battery monitoring, lid switch, fan control, and keyboard. You only need to disable the battery polling thread — the rest should continue to run.
+The stock Argon daemon handles battery monitoring, lid switch, fan control, and keyboard. You only need to disable the battery polling thread — the rest should continue to run. (The full desktop installer replaces the lid, fan and key handling too, and disables the daemon entirely.)
 
 In `/etc/argon/argononeupd.py`, find the SERVICE section near the bottom and comment out the battery thread:
 
@@ -101,6 +101,7 @@ Each invocation prints a single line of JSON:
 - `moderate` — 40-59% on battery
 - `warning` — 20-39% on battery
 - `critical` — below 20% on battery
+- `unknown` — gauge unreadable or recovering
 
 ## Waybar integration
 
@@ -185,7 +186,7 @@ const BRIGHTNESS_AC: u8 = 100;      // Brightness when plugged in (0-100)
 const BRIGHTNESS_BATTERY: u8 = 40;  // Brightness when on battery (0-100)
 ```
 
-The CPU governor is set to `ondemand` on AC and `powersave` on battery via `sudo tee`. To change these, edit the `handle_power_transition` function and rebuild.
+The CPU governor is set to `ondemand` on AC and `powersave` on battery via the `set-cpu-governor` helper. To change these, edit the `handle_power_transition` function and rebuild.
 
 ## License
 
